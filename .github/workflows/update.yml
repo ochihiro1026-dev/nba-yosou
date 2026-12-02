@@ -8,6 +8,9 @@ on:
     - cron: "10 6 * * *"    # 日本時間 15:10 起動 → 18:00 に更新
     - cron: "40 7 * * *"    # 日本時間 16:40 起動（予備）
   workflow_dispatch:         # Actions 画面の「Run workflow」で手動実行（待たずにすぐ更新。1クレジット使う）
+  push:                      # .github/run-now を書き換えて push しても手動実行と同じ（Claude から更新するとき用）
+    paths:
+      - ".github/run-now"
 
 permissions:
   contents: write
