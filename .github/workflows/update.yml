@@ -1,0 +1,86 @@
+name: 予想を自動更新
+
+on:
+  schedule:
+    # GitHub の定時実行は混雑で最大2時間ほど遅れるため、約3時間前に起動して
+    # 18:00（日本時間）ちょうどまで待ってから更新する（UTC表記）。
+    # 2本目は1本目が起動しなかったときの予備（1本目で更新済みなら何もしない）。
+    - cron: "10 6 * * *"    # 日本時間 15:10 起動 → 18:00 に更新
+    - cron: "40 7 * * *"    # 日本時間 16:40 起動（予備）
+  workflow_dispatch:         # Actions 画面の「Run workflow」で手動実行（待たずにすぐ更新。1クレジット使う）
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-predictions
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: 18:00 まで待つ
+        if: github.event_name == 'schedule'
+        run: |
+          now=$(date +%s)
+          target=$(TZ=Asia/Tokyo date -d "today 18:00" +%s)
+          echo "TARGET=$target" >> "$GITHUB_ENV"
+          wait=$(( target - now ))
+          echo "更新予定 $(TZ=Asia/Tokyo date -d @$target '+%m/%d %H:%M') JST（あと ${wait} 秒）"
+          if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+
+      - uses: actions/checkout@v5
+
+      - name: この回がすでに更新済みか確認
+        id: guard
+        if: github.event_name == 'schedule'
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime
+          target = int(os.environ["TARGET"])
+          skip = False
+          try:
+              g = json.load(open("docs/data/latest.json", encoding="utf-8"))["generated_at"]
+              skip = datetime.fromisoformat(g).timestamp() >= target - 20 * 60
+          except Exception:
+              pass
+          print("更新済みなのでスキップ" if skip else "更新します")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"skip={'true' if skip else 'false'}\n")
+          PY
+
+      - uses: actions/setup-python@v6
+        if: steps.guard.outputs.skip != 'true'
+        with:
+          python-version: "3.12"
+
+      - name: 予想を作成
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          STRICT_BUMP: ${{ vars.STRICT_BUMP }}
+          PAYOUT_RATE: ${{ vars.PAYOUT_RATE }}
+          BACK_HEAVY: ${{ vars.BACK_HEAVY }}
+          ODDS_REGIONS: ${{ vars.ODDS_REGIONS }}
+          ODDS_MARKETS: ${{ vars.ODDS_MARKETS }}
+          MARGIN_SD: ${{ vars.MARGIN_SD }}
+        run: python scripts/update.py
+
+      - name: 結果を保存
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --staged --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git commit -m "予想を更新 $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M JST')"
+          git pull --rebase origin main
+          git push

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17130f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NBA予想">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>NBA予想ブック</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏀</text></svg>">
+<style>
+:root{
+  --bg:#f3f4f1; --card:#fff; --ink:#15211d; --sub:#5b6762; --line:#e3e6e1;
+  --head:#17130f; --accent:#c2410c; --accent-soft:#fdecdf; --back:#6d28d9; --back-soft:#efe7fd;
+  --pass:#6b7280; --pass-soft:#eef0f2; --warn:#9a5b00; --warn-soft:#fff3dc; --bad:#b42318; --good:#067647;
+  --h:#c2410c; --a:#475569;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5;padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--head);color:#fff;padding:12px 14px 0;position:sticky;top:0;z-index:20}
+.h-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+header h1{font-size:17px;letter-spacing:.02em}
+header h1 span{font-weight:400;font-size:12px;opacity:.75;margin-left:6px}
+#meta{font-size:11.5px;color:#c9beb3;margin-top:3px}
+nav.tabs{display:flex;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{flex:1 0 auto;padding-left:6px!important;padding-right:6px!important;white-space:nowrap;background:none;border:0;color:#b3a698;font-size:13px;font-weight:700;padding:9px 0 10px;border-bottom:3px solid transparent;cursor:pointer}
+nav.tabs button.on{color:#fff;border-bottom-color:#fb923c}
+main{max-width:640px;margin:0 auto;padding:12px 12px 40px}
+.panel{display:none}.panel.on{display:block}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;color:var(--sub);cursor:pointer}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.toolbar{display:flex;gap:8px;align-items:center;margin:10px 0}
+.toolbar label{font-size:12.5px;color:var(--sub);display:flex;align-items:center;gap:4px}
+.toolbar select{font-size:12.5px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.small{padding:5px 9px;font-size:12px}
+.paste{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;display:none}
+.paste.on{display:block}
+.paste textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:14px;font-family:inherit}
+.paste p{font-size:12px;color:var(--sub);margin:4px 0 8px}
+.paste .res{font-size:12.5px;margin-top:8px;white-space:pre-wrap}
+.notice{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:12px;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 13px;margin-bottom:12px}
+.c-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--sub)}
+.lg{font-weight:800;color:var(--ink);margin-right:6px}
+.pill{font-weight:800;font-size:12.5px;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pill.dashi{background:var(--accent-soft);color:var(--accent)}
+.pill.back{background:var(--back-soft);color:var(--back)}
+.pill.pass{background:var(--pass-soft);color:var(--pass)}
+.st{letter-spacing:-1px}
+.matchline{font-size:16px;font-weight:800;margin:6px 0 2px;line-height:1.45}
+.matchline .rk{font-size:11.5px;font-weight:600;color:var(--sub)}
+.matchline .hc{color:var(--accent);font-weight:800}
+.matchline .hc.act{color:#1d4ed8}
+.matchline .x{color:var(--sub);font-weight:400;margin:0 4px}
+.bar{display:flex;height:22px;border-radius:7px;overflow:hidden;margin:8px 0 3px;font-size:11px;font-weight:800;color:#fff}
+.bar div{display:flex;align-items:center;justify-content:center;min-width:34px;white-space:nowrap;overflow:hidden}
+.odds{font-size:11.5px;color:var(--sub)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+.box{background:#f6f8f6;border-radius:12px;padding:8px 10px}
+.box .t{font-size:11px;color:var(--sub)}
+.box .v{font-size:19px;font-weight:800;line-height:1.3}
+.box .v small{font-size:11px;font-weight:600;color:var(--sub)}
+.grid2 .box .v{font-size:17px}
+.nw{white-space:nowrap}
+.metrics{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin-top:8px;color:var(--sub)}
+.metrics b{color:var(--ink)}
+.desc{font-size:12px;color:var(--sub);margin-top:3px}
+.hh{margin-top:10px;border-top:1px dashed var(--line);padding-top:9px}
+.hh-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hh-row input{width:84px;font-size:16px;padding:6px 8px;border:1px solid #cfd5d0;border-radius:9px;font-weight:700}
+.hh-row select{font-size:13px;padding:6px;border:1px solid #cfd5d0;border-radius:9px;background:#fff;max-width:150px}
+.hh-out{margin-top:8px;font-size:12.5px}
+.hh-out .sides{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.hh-out .side{border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+.hh-out .side.pick{border-color:var(--accent);background:var(--accent-soft)}
+.hh-out .side.pick.b{border-color:var(--back);background:var(--back-soft)}
+.hh-out .side h4{font-size:12.5px;margin-bottom:2px}
+.reasons{margin:9px 0 0 0;list-style:none;font-size:12.5px}
+.reasons li{padding-left:14px;position:relative;margin:2px 0}
+.reasons li:before{content:"";position:absolute;left:3px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--warn-soft);color:var(--warn)}
+.tag.ng{background:#fde8e7;color:var(--bad)}
+details{margin-top:9px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+details summary{list-style:none;cursor:pointer;padding:9px 11px;font-size:13px;font-weight:700;display:flex;justify-content:space-between}
+details summary::-webkit-details-marker{display:none}
+details summary:after{content:"＋";color:var(--sub)}
+details[open] summary:after{content:"－"}
+.dbody{padding:2px 11px 11px;font-size:12.5px}
+.teams2{display:grid;grid-template-columns:1fr;gap:12px}
+.teams2 .kv span:first-child{white-space:nowrap}
+@media (min-width:600px){.teams2{grid-template-columns:1fr 1fr}}
+.teams2 h5{font-size:12.5px;margin-bottom:2px}
+.kv{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #f0f2ef;padding:3px 0}
+.kv span:first-child{color:var(--sub)}
+.form{font-weight:800;letter-spacing:1px}
+.form .W{color:var(--good)}.form .L{color:var(--bad)}
+.inj-out{color:var(--bad)}.inj-dtd{color:var(--warn)}
+.kv span:last-child{text-align:right}
+.chk{list-style:none;margin-top:4px}
+.chk li{margin:3px 0}
+.chk .ok{color:var(--good);font-weight:800}.chk .no{color:#b6bdb8}
+.sec-t{font-size:12px;font-weight:800;margin-top:10px;color:var(--ink)}
+.ai p{margin:4px 0}.ai b{font-size:12px}
+.src{font-size:11px;word-break:break-all;color:var(--sub);margin-top:6px}
+.src a{color:var(--accent)}
+.actions{display:flex;gap:8px;margin-top:10px}
+.actions .btn{flex:1}
+.empty{background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px 16px;text-align:center;color:var(--sub)}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.sum .box .v{font-size:20px}
+table.tb{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border-radius:12px;overflow:hidden;margin:6px 0 12px}
+table.tb th,table.tb td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+table.tb th:first-child,table.tb td:first-child{text-align:left}
+table.tb th{background:#f6f8f6;font-size:11.5px;color:var(--sub)}
+.day{font-size:13px;font-weight:800;margin:14px 0 6px}
+.rrow{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.rrow .l{min-width:0}
+.rrow .r{text-align:right;white-space:nowrap;font-weight:800}
+.rrow .hc{color:var(--accent);font-weight:700}
+.win{color:var(--good)}.lose{color:var(--bad)}.push{color:var(--pass)}
+.muted{color:var(--sub)}
+.guide h3{font-size:14px;margin:14px 0 4px}
+.guide p,.guide li{font-size:13px;color:#2c3a35}
+.guide ul{padding-left:18px}
+.betbox{margin-top:9px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.betbox.on{background:#eef6ff;border:1px solid #c7ddf6;border-radius:10px;padding:7px 9px}
+.betbox.on span{flex:1;min-width:0}
+.betform{margin-top:8px;background:#f6f8f6;border-radius:12px;padding:10px}
+.betform .row{display:flex;align-items:center;gap:6px;margin-bottom:7px;font-size:13px}
+.betform .row label{width:52px;color:var(--sub);font-size:12px}
+.betform input,.betform select{font-size:16px;padding:6px 8px;border:1px solid #cfd5d0;border-radius:9px;background:#fff}
+.betform input[data-f="k"]{width:80px}.betform input[data-f="stake"]{width:64px;text-align:center}
+.betform .row .btn.small{padding:6px 10px}
+.betform .hint{font-size:11.5px;color:var(--warn);margin-bottom:6px}
+.msum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+.msum .box .v{font-size:21px}
+.msum .box .s{font-size:11px;color:var(--sub)}
+.chart{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 8px 4px;margin-bottom:10px}
+.chart svg{width:100%;height:130px;display:block}
+.mrow{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px;font-size:12.5px}
+.mrow .top{display:flex;justify-content:space-between;gap:8px}
+.mrow .acts{display:flex;gap:6px;margin-top:6px}
+.dayh{display:flex;justify-content:space-between;font-size:13px;font-weight:800;margin:14px 0 6px}
+.backup{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:16px;font-size:12.5px}
+.backup textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:10px;padding:6px;font-size:12px;margin-top:6px}
+.backup .actions{flex-wrap:wrap}
+.pk{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin-bottom:7px;font-size:12.5px}
+.pk.sel{border-color:var(--accent)}
+.pk .mt{font-size:14px;font-weight:800;margin:2px 0}
+.pk .hc{color:var(--accent);font-weight:800}
+.seg{display:flex;gap:6px;margin-top:6px}
+.seg button{flex:1;border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 0;font-size:13px;font-weight:800;color:var(--sub)}
+.seg button.on.dashi{background:var(--accent);border-color:var(--accent);color:#fff}
+.seg button.on.back{background:var(--back);border-color:var(--back);color:#fff}
+.seg button.on.pass{background:var(--pass);border-color:var(--pass);color:#fff}
+.pk input.cm{width:100%;margin-top:6px;font-size:16px;padding:6px 8px;border:1px solid #cfd5d0;border-radius:9px}
+.out{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.out pre{white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:12.5px;line-height:1.65;background:#f6f8f6;border-radius:10px;padding:10px;max-height:420px;overflow:auto;margin:8px 0}
+.nset{font-size:12.5px}
+.nset label{display:block;margin:6px 0 2px;color:var(--sub);font-size:12px}
+.nset textarea,.nset input[type=text],.nset input[type=url]{width:100%;font-size:16px;padding:6px 8px;border:1px solid #cfd5d0;border-radius:9px;font-family:inherit}
+.nset textarea{min-height:64px}
+.nset select{font-size:14px;padding:5px;border:1px solid #cfd5d0;border-radius:9px;background:#fff}
+.nset .cks{display:flex;flex-wrap:wrap;gap:4px 12px}
+.nset .cks label{display:flex;align-items:center;gap:4px;margin:0;color:var(--ink);font-size:13px}
+.ctr{display:flex;align-items:center;gap:6px}
+.fav{border:1px solid var(--line);background:#fff;border-radius:999px;width:32px;height:28px;font-size:16px;line-height:1;color:#9aa5a0;padding:0;cursor:pointer}
+.fav.on{color:#e11d48;border-color:#fecdd3;background:#fff1f2}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.on{opacity:.95}
+</style>
+</head>
+<body>
+<header>
+  <div class="h-row"><h1>🏀 NBA予想ブック<span id="slate"></span></h1></div>
+  <div id="meta">読み込み中…</div>
+  <nav class="tabs">
+    <button data-tab="picks" class="on">予想</button>
+    <button data-tab="fav">お気に入り</button>
+    <button data-tab="money">収支</button>
+    <button data-tab="note">まとめ</button>
+    <button data-tab="review">振り返り</button>
+    <button data-tab="guide">使い方</button>
+  </nav>
+</header>
+<main>
+  <section id="picks" class="panel on">
+    <div id="notice"></div>
+    <div class="toolbar">
+      <label><input type="checkbox" id="onlyRec"> 推奨のみ（★3以上）</label>
+      <select id="sort"><option value="time">時間順</option><option value="star">★順</option></select>
+      <button class="btn small" id="pasteBtn" style="margin-left:auto">ハンデ表を貼り付け</button>
+    </div>
+    <div class="paste" id="paste">
+      <p>例：<b>レイカーズ&lt;3半&gt;</b>、<b>ナゲッツ&lt;5.3&gt;×サンズ</b>（ハンデを付けたチームが出し）。1日1チーム1試合なので、相手の名前はなくてもOK。1行に何試合あっても読めます。</p>
+      <textarea id="pasteText" placeholder="ハンデ表をそのまま貼り付け"></textarea>
+      <div class="actions"><button class="btn primary" id="pasteApply">反映して再計算</button><button class="btn" id="pasteClear">本ハンデを全部消す</button></div>
+      <div class="res" id="pasteRes"></div>
+    </div>
+    <div id="list"></div>
+  </section>
+  <section id="fav" class="panel"><div id="favHead"></div><div id="favList"></div></section>
+  <section id="money" class="panel"><div id="moneyBody"></div></section>
+  <section id="note" class="panel"><div id="noteBody"></div></section>
+  <section id="review" class="panel"><div id="reviewBody"></div></section>
+  <section id="guide" class="panel guide"><div id="guideBody"></div></section>
+</main>
+<div class="toast" id="toast"></div>
+<script src="js/handicap.js?v=20261202n"></script>
+<script src="js/app.js?v=20261202n"></script>
+</body>
+</html>

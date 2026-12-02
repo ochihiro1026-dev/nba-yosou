@@ -1,0 +1,41 @@
+name: 結果を確認
+
+# 日本の朝の試合が終わったあと（15時半ごろ）に結果だけ確認して、振り返り・収支に反映する。
+# オッズは取らないので The Odds API のクレジットは使わない（18時の更新でも結果確認はする）。
+on:
+  schedule:
+    - cron: "30 6 * * *"    # 日本時間 15:30
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check-results
+  cancel-in-progress: false
+
+jobs:
+  results:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: 結果を確認
+        env:
+          RESULTS_ONLY: "1"
+        run: python scripts/update.py
+      - name: 結果を保存
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --staged --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git commit -m "結果を確認 $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M JST')"
+          git pull --rebase origin main
+          git push
