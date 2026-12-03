@@ -6,6 +6,9 @@ on:
   schedule:
     - cron: "30 6 * * *"    # 日本時間 15:30
   workflow_dispatch:
+  push:                      # .github/run-results を書き換えて push しても実行（Claude から結果確認するとき用）
+    paths:
+      - ".github/run-results"
 
 permissions:
   contents: write
