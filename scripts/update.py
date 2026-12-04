@@ -227,6 +227,17 @@ def main():
         print(f"[INFO] 結果確認のみ完了（{sum(1 for r in hist['records'] if r.get('status') == 'final')}試合確定）")
         return
 
+    # 保存のときにほかの更新（結果確認）とぶつかった場合の入れ直し：さっき作った予想をそのまま使う（オッズは取り直さない）
+    reuse = os.environ.get("REUSE_LATEST", "").strip()
+    if reuse:
+        with open(reuse, encoding="utf-8") as f:
+            payload = json.load(f)
+        hs.upsert(hist, payload["matches"], now)
+        hs.save(hist_path, hist, now)
+        write_payload(payload, slate, now)
+        print(f"[INFO] 予想を入れ直しました（{len(payload['matches'])}試合・オッズは取り直していません）")
+        return
+
     if not odds_key and not src.MOCK_DIR:
         raise SystemExit("ODDS_API_KEY が未設定です（Settings → Secrets and variables → Actions）")
 
@@ -270,13 +281,18 @@ def main():
                    "warnings": src.status["warnings"][:10]},
         "matches": matches,
     }
-    with open(os.path.join(DATA, "latest.json"), "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-    with open(os.path.join(DATA, "archive", f"{slate.isoformat()}.json"), "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-    prune_archive(now)
+    write_payload(payload, slate, now)
     print(f"[INFO] 書き出し完了: {len(matches)}試合 / オッズ残り {src.status['odds_remaining']}")
     notify(webhook, payload, site_url)
+
+
+def write_payload(payload, slate, now):
+    day = payload.get("slate") or slate.isoformat()
+    with open(os.path.join(DATA, "latest.json"), "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(DATA, "archive", f"{day}.json"), "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    prune_archive(now)
 
 
 def prune_archive(now):

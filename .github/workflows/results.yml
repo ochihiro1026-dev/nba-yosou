@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -34,11 +36,19 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data
-          if git diff --staged --quiet; then
-            echo "変更なし"
-            exit 0
-          fi
-          git commit -m "結果を確認 $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M JST')"
-          git pull --rebase origin main
-          git push
+          msg="結果を確認 $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M JST')"
+          for i in 1 2 3; do
+            git add docs/data
+            if git diff --staged --quiet; then
+              echo "変更なし"
+              exit 0
+            fi
+            git commit -q -m "$msg"
+            if git pull --rebase origin main && git push; then exit 0; fi
+            echo "ほかの更新とぶつかったので、最新の状態で結果確認をやり直します"
+            git rebase --abort 2>/dev/null || true
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            RESULTS_ONLY=1 python scripts/update.py
+          done
+          exit 1
