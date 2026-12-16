@@ -756,8 +756,36 @@
       (fin.length ? '<table class="tb">' + TH + aggRow("全試合 本命出し", allFav) + "</table>" : "") +
       '<div class="sec-t">本ハンデを入力した試合（この端末の記録）</div>' +
       (la.n ? '<table class="tb">' + TH + aggRow("本ハンデ", la) + "</table>" : '<div class="desc">予想タブで本ハンデを入れると、ここに実際のハンデでの成績が出ます。</div>') +
+      honWeekly() +
       '<div class="toolbar"><label><input type="checkbox" id="reviewAll"' + (reviewAll ? " checked" : "") + '> 見送りの試合も表示</label></div>' +
       (dayHTML || '<div class="empty">まだ記録はありません</div>');
+  }
+
+  // 本ハンデを入れた全試合の「出し側」「バック側」の勝敗（推奨に関係なく）。週＝日曜夜〜翌週日曜朝
+  function honWeekly() {
+    const rows = HIST.records.filter((r) => r.status === "final" && r.result).map((r) => ({ r: r, e: localEntry(r) }))
+      .filter((x) => x.e && x.e.k != null).map((x) => {
+        const mg = x.e.side === "h" ? x.r.result.h - x.r.result.a : x.r.result.a - x.r.result.h;
+        return { slate: x.r.slate, s: JH.settle(x.e.k, mg) };
+      });
+    if (!rows.length) return "";
+    const pay = (DATA && DATA.settings.payout) || 1.9;
+    const pnl = (s) => (s > 0 ? s * (pay - 1) : s);
+    const agg = (xs) => {
+      const o = { n: xs.length, dw: 0, dl: 0, p: 0, dp: 0, bp: 0 };
+      xs.forEach((x) => { if (x.s > 1e-9) o.dw++; else if (x.s < -1e-9) o.dl++; else o.p++; o.dp += pnl(x.s); o.bp += pnl(-x.s); });
+      return o;
+    };
+    const rec = (w, l, p) => w + "勝" + l + "敗" + (p ? p + "分" : "");
+    const roi = (sum, n) => { const v = (n + sum) / n; return '<span class="' + (v >= 1 ? "win" : "lose") + '">' + pct(v) + "</span>"; };
+    const line = (name, a) => "<tr><td>" + name + "</td><td>" + a.n + "</td><td>" + rec(a.dw, a.dl, a.p) + "</td><td>" + roi(a.dp, a.n) + "</td><td>" + rec(a.dl, a.dw, a.p) + "</td><td>" + roi(a.bp, a.n) + "</td></tr>";
+    const weeks = {};
+    rows.forEach((x) => { (weeks[weekStart(x.slate)] = weeks[weekStart(x.slate)] || []).push(x); });
+    return '<div class="sec-t">本ハンデの出し・バック 週ごと（入力した全試合）</div>' +
+      '<div class="desc">推奨に関係なく、本ハンデを入れた試合を全部「出し」で買った場合と全部「バック」で買った場合。一部勝ち・一部負けは勝ち・負けに数え、回収率は勝ち10%控除で計算。週は日曜夜〜翌週日曜朝。</div>' +
+      '<table class="tb"><tr><th>週</th><th>件数</th><th>出し</th><th>回収率</th><th>バック</th><th>回収率</th></tr>' +
+      Object.keys(weeks).sort().reverse().map((w) => line(md(w) + "夜〜" + md(addDays(w, 7)) + "朝", agg(weeks[w]))).join("") +
+      line("<b>合計</b>", agg(rows)) + "</table>";
   }
 
   function recHTML(r) {
