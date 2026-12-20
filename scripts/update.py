@@ -12,7 +12,7 @@ import json
 import os
 import sys
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -124,35 +124,7 @@ def analyze(ev, ctx_data, slate):
     tip = iso(ev["commence_time"])
     home = team_block(hk, ev["home_team"], stand, cal, tip, inj, "home")
     away = team_block(ak, ev["away_team"], stand, cal, tip, inj, "away")
-    ft, dt = (home, away) if fav == "h" else (away, home)
-    p_fav = ph if fav == "h" else 1 - ph
-
-    chk = an.checklist(ft, dt, fav == "h")
-    bng = an.back_ng(ft, dt, fav == "h")
-    played = [t["w"] + t["l"] for t in (home, away) if t.get("w") is not None]
-    info_low = len(played) < 2 or min(played) < 8
-
-    flags = []
-    for t in (home, away):
-        role = "本命" if t is ft else "格下"
-        if t.get("b2b"):
-            flags.append(f"{t['name_ja']}（{role}）は連戦（B2B）" + ("：主力の休養・出場時間の制限に注意" if t is ft else ""))
-        elif t.get("three_in_four"):
-            flags.append(f"{t['name_ja']}（{role}）は4日で3試合目")
-        dtd = [p["name"] for p in t.get("injuries", []) if not p["out"]]
-        if dtd:
-            flags.append(f"{t['name_ja']}：出場未定 {'、'.join(dtd[:3])}" + (f" ほか{len(dtd) - 3}人" if len(dtd) > 3 else ""))
-    if k_est >= 200:
-        flags.append("10点以上のハンデ：大差の試合は終盤に控え選手で点差が縮まりやすい")
     lines = [b["line"] for b in books]
-    if len(lines) >= 3 and max(lines) - min(lines) >= 1.5:
-        flags.append(f"業者間でハンデの差が大きい（ホーム {min(lines):+g}〜{max(lines):+g}）")
-    if info_low:
-        flags.append("シーズン序盤などでデータが少ない（確信度を下げる）")
-
-    ctx = {"c": chk["count"], "p_fav_win": round(p_fav, 4), "info_low": info_low, "fav_b2b": bool(ft.get("b2b")),
-           "dog_strong": an.dog_strong(dt), "back_ng": len(bng), "k_est": k_est}
-    rating = an.rate(dist, k_est, ctx, is_actual=False, payout=PAYOUT_RATE)
 
     pin = next((b for b in books if b["key"] == "pinnacle"), None)
     g = find_game(games, hk, ak, tip)
@@ -170,8 +142,48 @@ def analyze(ev, ctx_data, slate):
         "margin": [round(p, 6) for p in dist],
         "score": score,
         "line": {"fair": k_fair, "fair_label": jh.label(k_fair), "est": k_est, "est_label": jh.label(k_est)},
-        "checklist": chk, "back_ng": bng, "flags": flags, "ctx": ctx, "rating": rating,
     }
+
+
+def evaluate(m, players):
+    """逆条件・注意タグ・★評価を付ける（オッズを取り直さずに再判定するときもこれを使う）。"""
+    home, away, fav = m["home"], m["away"], m["fav"]
+    ft, dt = (home, away) if fav == "h" else (away, home)
+    k_est = m["line"]["est"]
+    for t in (home, away):
+        an.mark_injuries(t, players)
+    bc = an.back_conditions(ft, dt, k_est)
+    played = [t["w"] + t["l"] for t in (home, away) if t.get("w") is not None]
+    info_low = len(played) < 2 or min(played) < 8
+
+    flags = []
+    for t in (home, away):
+        role = "本命" if t is ft else "格下"
+        ko = an.key_out_text(t)
+        if ko:
+            flags.append(f"主力欠場 {t['name_ja']}（{role}）：{ko}")
+        dtd = [p for p in t.get("injuries", []) if not p["out"] and p.get("key")]
+        if dtd:
+            flags.append(f"主力が出場未定 {t['name_ja']}：" + "、".join(f"{p['name']}（{p['ppg']:g}点）" for p in dtd[:3]))
+        if t.get("b2b"):
+            flags.append(f"{t['name_ja']}（{role}）は連戦（B2B）")
+        elif t.get("three_in_four"):
+            flags.append(f"{t['name_ja']}（{role}）は4日で3試合目")
+    o = m["odds"]
+    if o["books"] >= 3 and o["max_line"] - o["min_line"] >= 1.5:
+        flags.append(f"業者間でハンデの差が大きい（ホーム {o['min_line']:+g}〜{o['max_line']:+g}）")
+    if info_low:
+        flags.append("シーズン序盤などでデータが少ない（確信度を下げる）")
+
+    ctx = {"bc": bc["count"], "info_low": info_low, "k_est": k_est,
+           "p_fav_win": m["prob"][fav]}
+    m["back_cond"] = bc
+    m["flags"] = flags
+    m["ctx"] = ctx
+    m["rating"] = an.rate(m["margin"], k_est, ctx, is_actual=False, payout=PAYOUT_RATE)
+    m.pop("checklist", None)
+    m.pop("back_ng", None)
+    return m
 
 
 # ---------------------------------------------------------------- 結果確認
@@ -227,6 +239,20 @@ def main():
         print(f"[INFO] 結果確認のみ完了（{sum(1 for r in hist['records'] if r.get('status') == 'final')}試合確定）")
         return
 
+    # 判定のやり方を変えたときの再判定：今の予想（オッズ・日程・欠場）をそのまま使い、★だけ付け直す（オッズは取り直さない）
+    if os.environ.get("RERATE", "").strip() == "1":
+        with open(os.path.join(DATA, "latest.json"), encoding="utf-8") as f:
+            payload = json.load(f)
+        players = an.build_players(src.players())
+        payload["matches"] = [evaluate(m, players) for m in payload["matches"]]
+        payload["status"]["players"] = f"OK（{len(players)}人）" if players else "取得できず"
+        payload["rerated_jst"] = fmt_jst(now)
+        hs.upsert(hist, payload["matches"], now)
+        hs.save(hist_path, hist, now)
+        write_payload(payload, date.fromisoformat(payload["slate"]), now)
+        print(f"[INFO] 再判定しました（{len(payload['matches'])}試合・オッズは取り直していません）")
+        return
+
     # 保存のときにほかの更新（結果確認）とぶつかった場合の入れ直し：さっき作った予想をそのまま使う（オッズは取り直さない）
     reuse = os.environ.get("REUSE_LATEST", "").strip()
     if reuse:
@@ -255,6 +281,8 @@ def main():
     inj = an.build_injuries(inj_body)
     src.status["injuries"] = f"OK（{sum(len(v) for v in inj.values())}人）" if inj_body else "取得できず"
 
+    players = an.build_players(src.players())
+    src.status["players"] = f"OK（{len(players)}人）" if players else "取得できず"
     matches = []
     for ev in odds:
         ko = iso(ev["commence_time"])
@@ -262,7 +290,7 @@ def main():
             continue
         m = analyze(ev, (stand, cal, inj, games), slate.isoformat())
         if m:
-            matches.append(m)
+            matches.append(evaluate(m, players))
     matches.sort(key=lambda m: m["kickoff"])
     print(f"[INFO] 分析した試合: {len(matches)}")
 
@@ -278,6 +306,7 @@ def main():
         "settings": {"strict_bump": STRICT_BUMP, "payout": PAYOUT_RATE, "back_heavy": BACK_HEAVY},
         "status": {"odds": src.status["odds"], "odds_remaining": src.status["odds_remaining"],
                    "espn": src.status["espn"], "standings": src.status.get("standings"), "injuries": src.status["injuries"],
+                   "players": src.status.get("players"),
                    "warnings": src.status["warnings"][:10]},
         "matches": matches,
     }
@@ -314,14 +343,15 @@ def prune_archive(now):
 def notify(webhook, payload, site_url):
     if not webhook:
         return
-    picks = [m for m in payload["matches"] if m["rating"]["side"] != "pass" and m["rating"]["stars"] >= 4]
+    picks = [m for m in payload["matches"] if m["rating"]["side"] != "pass" and m["rating"]["stars"] >= 3]
     lines = [f"🏀 NBA予想を更新しました（{payload['generated_jst']}）", f"{payload['slate_label']}：{len(payload['matches'])}試合"]
     for m in picks[:8]:
         fav = m["home"] if m["fav"] == "h" else m["away"]
-        lines.append(f"・{'★' * m['rating']['stars']} {m['home']['name_ja']}×{m['away']['name_ja']} "
-                     f"{fav['name_ja']}<{m['line']['est_label']}> 出し（{m['kickoff_jst']}）")
+        dog = m["away"] if m["fav"] == "h" else m["home"]
+        lines.append(f"・{'★' * m['rating']['stars']} 逆 {dog['name_ja']}（{fav['name_ja']}<{m['line']['est_label']}>）"
+                     f" 逆条件{m['back_cond']['count']}個（{m['kickoff_jst']}）")
     if not picks:
-        lines.append("★4以上の推奨はありません（本ハンデを入れると再計算できます）")
+        lines.append("逆条件2個以上の試合はありません")
     if site_url:
         lines.append(site_url)
     req = urllib.request.Request(webhook, data=json.dumps({"content": "\n".join(lines)}).encode("utf-8"),

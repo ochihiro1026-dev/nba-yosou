@@ -126,3 +126,11 @@ def injuries():
     if MOCK_DIR:
         return _mock("espn_injuries.json")
     return _espn(f"{ESPN_SITE}/injuries", "injuries")
+
+
+def players():
+    """今季の選手成績（平均得点順）。主力の欠場の表示に使う。"""
+    if MOCK_DIR:
+        return _mock("espn_players.json")
+    q = "region=us&lang=en&isqualified=false&page=1&limit=250&sort=offensive.avgPoints:desc"
+    return _espn(f"https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete?{q}", "players")

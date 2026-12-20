@@ -115,6 +115,12 @@ def main(out):
             {"status": "Day-To-Day", "date": "2026-12-01T18:09Z", "athlete": {"displayName": "Player C", "position": {"abbreviation": "F"}}, "details": {"type": "Ankle"}}]},
     ]}, open(os.path.join(out, "espn_injuries.json"), "w"))
 
+    # 選手成績（ESPN byathlete と同じ形）
+    json.dump({"categories": [{"name": "general", "names": ["gamesPlayed"]}, {"name": "offensive", "names": ["avgPoints"]}],
+               "athletes": [{"athlete": {"displayName": n}, "categories": [{"name": "general", "values": [gp]}, {"name": "offensive", "values": [pp]}]}
+                            for n, gp, pp in (("Player A", 20, 24.5), ("Player C", 18, 16.2), ("Player B", 3, 30.0))]},
+              open(os.path.join(out, "espn_players.json"), "w"))
+
     # The Odds API（日本の朝 9:30〜12:00 に始まる試合）
     evs, odds = [], []
     for n, (h, a) in enumerate(slate_games):

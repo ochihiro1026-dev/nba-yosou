@@ -1,0 +1,53 @@
+name: ★を付け直す
+
+# 判定のやり方を変えたときに、今の予想（オッズ・日程・欠場）をそのまま使って★だけ付け直す。
+# オッズは取らないので The Odds API のクレジットは使わない。.github/run-rerate を書き換えて push すると動く。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/run-rerate"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-predictions
+  cancel-in-progress: false
+
+jobs:
+  rerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PAYOUT_RATE: ${{ vars.PAYOUT_RATE }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: ★を付け直す
+        env:
+          RERATE: "1"
+        run: python scripts/update.py
+      - name: 保存
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          msg="★を付け直し $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M JST')"
+          for i in 1 2 3; do
+            git add docs/data
+            if git diff --staged --quiet; then
+              echo "変更なし"
+              exit 0
+            fi
+            git commit -q -m "$msg"
+            if git pull --rebase origin main && git push; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            RERATE=1 python scripts/update.py
+          done
+          exit 1

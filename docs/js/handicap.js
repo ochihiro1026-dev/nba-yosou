@@ -71,44 +71,23 @@
   }
 
   function round(x) { return Math.floor(x + 0.5); }
-  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function pts(k) { return (k / 20).toFixed(2).replace(/\.?0+$/, ""); }
-  function signed1(x) { return (x >= 0 ? "+" : "") + x.toFixed(1); }
+  function sgn(x) { const v = x * 100; return (v >= 0 ? "+" : "") + v.toFixed(1) + "%"; }
 
-  // analysis.rate() と同じ
-  function rate(dist, k, ctx, isActual, payout, backHeavy) {
-    backHeavy = backHeavy == null ? 30 : backHeavy;
+  // analysis.rate() と同じ（12/20〜 逆条件の数で判定）
+  function rate(dist, k, ctx, isActual, payout) {
     const d = metrics(dist, k, "dashi", payout), b = metrics(dist, k, "back", payout);
-    const reasons = [];
-    let s = 2.0 + clamp(d.win_equiv * 12, -1.5, 1.5);
-    const c = ctx.c || 0;
-    if (c >= 4) { s += 1.25; reasons.push("大差チェック" + c + "項目に該当"); }
-    else if (c === 3) { s += 0.75; reasons.push("大差チェック3項目に該当"); }
-    else if (c === 2) { s += 0.25; reasons.push("大差チェック2項目に該当"); }
-    if (d.get >= 0.58) { s += 0.5; reasons.push("出しの貰い確率" + round(d.get * 100) + "%（一部勝ち含む）"); }
-    else if (d.get >= 0.54) { s += 0.25; reasons.push("出しの貰い確率" + round(d.get * 100) + "%（一部勝ち含む）"); }
-    let cap = 5;
-    if (ctx.info_low) { s -= 0.5; cap = Math.min(cap, 3); reasons.push("データが少ないので確信度を下げた"); }
-    if (k >= 200) { s -= 0.25; reasons.push("10点以上のハンデは終盤に点差が縮まりやすい"); }
-    if (ctx.fav_b2b) { s -= 0.5; reasons.push("本命が連戦（B2B）"); }
-    const dashiStars = clamp(round(s), 1, cap);
-
-    let backStars = 0;
-    const heavy = k - (ctx.k_est == null ? k : ctx.k_est);
-    if (isActual && heavy >= backHeavy && (ctx.back_ng || 0) === 0) {
-      let sb = 2.0 + clamp(b.win_equiv * 12, -1.0, 1.5);
-      if (ctx.dog_strong) sb += 0.5;
-      if (ctx.fav_b2b) sb += 0.5;
-      const bcap = ctx.dog_strong && ctx.fav_b2b ? 4 : 3;
-      backStars = clamp(round(sb), 1, bcap);
-    }
+    const bc = ctx.bc || 0, reasons = [];
+    let backStars;
+    if (bc >= 2) { backStars = (bc >= 3 || b.ev > 0) ? 4 : 3; reasons.push("逆条件" + bc + "個に該当（2個以上で逆）"); }
+    else if (bc === 1) { backStars = 2; reasons.push("逆条件1個（単独では弱いので見送り・逆寄り）"); }
+    else { backStars = 1; reasons.push("逆条件なし（出し寄りだが決め手が弱いので見送り）"); }
+    const dashiStars = bc === 0 ? 2 : 1;
+    if (ctx.info_low && backStars > 3) { backStars = 3; reasons.push("データが少ないので確信度を下げた"); }
     let side, stars;
-    if (backStars >= 3 && backStars > dashiStars) {
-      side = "back"; stars = backStars; reasons.unshift("本ハンデが推定より" + pts(heavy) + "点重い（逆の例外条件）");
-    } else if (dashiStars >= 3) { side = "dashi"; stars = dashiStars; }
-    else { side = "pass"; stars = dashiStars; }
-    if (d.win_equiv > 0.03) reasons.push("このラインは出し有利（勝ち換算" + signed1(d.win_equiv * 100) + "%）");
-    else if (d.win_equiv < -0.03) reasons.push("このラインは出しに厳しい（勝ち換算" + signed1(d.win_equiv * 100) + "%）");
+    if (backStars >= 3) { side = "back"; stars = backStars; }
+    else { side = "pass"; stars = Math.max(backStars, dashiStars); }
+    reasons.push("期待値（控除10%込み）：逆" + sgn(b.ev) + "・出し" + sgn(d.ev));
     return { side: side, stars: stars, dashi_stars: dashiStars, back_stars: backStars, reasons: reasons, dashi: d, back: b };
   }
 
