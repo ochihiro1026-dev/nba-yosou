@@ -2,11 +2,12 @@ name: 予想を自動更新
 
 on:
   schedule:
-    # GitHub の定時実行は混雑で最大2時間ほど遅れるため、約3時間前に起動して
-    # 18:00（日本時間）ちょうどまで待ってから更新する（UTC表記）。
-    # 2本目は1本目が起動しなかったときの予備（1本目で更新済みなら何もしない）。
-    - cron: "10 6 * * *"    # 日本時間 15:10 起動 → 18:00 に更新
-    - cron: "40 7 * * *"    # 日本時間 16:40 起動（予備）
+    # GitHub の定時実行は混雑すると数時間〜半日遅れ、飛ばされることもあるため、
+    # 日本時間 12:10〜20:10 に毎時起動しておき、届いた回が次のように動く（UTC表記）。
+    #   12時〜18時に届いた回：18:00 まで待って更新
+    #   18時以降に届いた回：すぐ更新（その日がもう更新済みなら何もしない＝クレジットを使わない）
+    #   12時より前に届いた回（前日の遅れ分など）：何もしない
+    - cron: "10 3-11 * * *"
   workflow_dispatch:         # Actions 画面の「Run workflow」で手動実行（待たずにすぐ更新。1クレジット使う）
   push:                      # .github/run-now を書き換えて push しても手動実行と同じ（Claude から更新するとき用）
     paths:
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       STRICT_BUMP: ${{ vars.STRICT_BUMP }}
       PAYOUT_RATE: ${{ vars.PAYOUT_RATE }}
@@ -32,11 +33,18 @@ jobs:
       MARGIN_SD: ${{ vars.MARGIN_SD }}
     steps:
       - name: 18:00 まで待つ
+        id: wait
         if: github.event_name == 'schedule'
         run: |
           now=$(date +%s)
+          hour=$(TZ=Asia/Tokyo date +%H)
           target=$(TZ=Asia/Tokyo date -d "today 18:00" +%s)
           echo "TARGET=$target" >> "$GITHUB_ENV"
+          if [ "$hour" -lt 12 ]; then
+            echo "日本時間 ${hour}時に届いた回（前日の遅れ分など）なので何もしない"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           wait=$(( target - now ))
           echo "更新予定 $(TZ=Asia/Tokyo date -d @$target '+%m/%d %H:%M') JST（あと ${wait} 秒）"
           if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
@@ -50,6 +58,7 @@ jobs:
         id: guard
         if: github.event_name == 'schedule'
         run: |
+          if [ "${{ steps.wait.outputs.skip }}" = "true" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           python3 - <<'PY'
           import json, os
           from datetime import datetime
