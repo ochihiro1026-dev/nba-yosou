@@ -752,7 +752,7 @@
       '<div class="sum"><div class="box"><div class="t">推奨（★3以上）</div><div class="v">' + all.n + '<small>件</small></div></div>' +
       '<div class="box"><div class="t">貰い率</div><div class="v">' + (all.n ? pct(all.win / all.n) : "-") + '</div></div>' +
       '<div class="box"><div class="t">勝ち換算</div><div class="v ' + (all.sum >= 0 ? "win" : "lose") + '">' + (all.sum >= 0 ? "+" : "") + all.sum.toFixed(1) + "</div></div></div>" +
-      '<div class="desc">推定ハンデで、締切前の最後の予想（18時更新）の推奨どおりに出した場合の成績。勝ち換算は全勝ち=+1、4割勝ち=+0.4…の合計（手数料なし）。延長を含めない4Q終了時点のスコアで判定。</div>' +
+      '<div class="desc">推定ハンデで、締切前の最後の予想（18時更新）の推奨どおりに出した場合の成績。勝ち換算は全勝ち=+1、4割勝ち=+0.4…の合計（手数料なし）。延長を含めない4Q終了時点のスコアで判定。下の試合一覧は、本ハンデを入れた試合は本ハンデで判定した結果を出します。</div>' +
       (picks.length ? '<table class="tb">' + TH + byStar + "</table>" + (bySide ? '<table class="tb">' + TH + bySide + "</table>" : "") : "") +
       (fin.length ? '<table class="tb">' + TH + aggRow("全試合 本命出し", allFav) + "</table>" : "") +
       '<div class="sec-t">本ハンデを入力した試合（この端末の記録）</div>' +
@@ -789,23 +789,23 @@
       line("<b>合計</b>", agg(rows)) + "</table>";
   }
 
+  // 1試合の行。本ハンデを入れた試合は、ハンデ・判定・結果をすべて本ハンデで表示する（推定ハンデは参考に小さく出すだけ）
   function recHTML(r) {
-    const hc = '<span class="hc">&lt;' + JH.label(r.k_est) + "&gt;</span>";
-    const line = esc(r.home) + (r.fav === "h" ? hc : "") + '<span class="muted"> × </span>' + esc(r.away) + (r.fav === "a" ? hc : "");
-    const tag = r.side === "pass" ? '<span class="muted">見送り</span>' : SIDE_JA[r.side] + " " + "★" + r.stars;
+    const e = localEntry(r), hon = !!(e && e.k != null);
+    const k = hon ? e.k : r.k_est, side = hon ? (e.side || r.fav) : r.fav;
+    const rec = hon && e.rec ? e.rec : { side: r.side, stars: r.stars };
+    const hc = '<span class="hc">&lt;' + JH.label(k) + "&gt;</span>";
+    const line = esc(r.home) + (side === "h" ? hc : "") + '<span class="muted"> × </span>' + esc(r.away) + (side === "a" ? hc : "");
+    const tag = rec.side === "pass" ? '<span class="muted">見送り</span>' : SIDE_JA[rec.side] + " " + "★" + rec.stars;
     let right = '<span class="muted">' + (r.status === "pending" ? "結果待ち" : r.status === "void" ? "中止/延期" : r.status === "unknown" ? "結果不明" : "") + "</span>";
-    if (r.status === "final") {
-      const s = r.side === "pass" ? r.settle_dashi : r.settle;
-      const c = r.side === "pass" ? "muted" : s > 1e-9 ? "win" : s < -1e-9 ? "lose" : "push";
-      right = r.result.h + "-" + r.result.a + (r.ot ? '<span class="muted">' + (r.reg ? "(4Q終了時)" : "(OT)") + "</span>" : "") + '<br><span class="' + c + '">' + (r.side === "pass" ? "出しなら" : "") + JH.settleText(s) + "</span>";
+    if (r.status === "final" && r.result) {
+      const mg = side === "h" ? r.result.h - r.result.a : r.result.a - r.result.h;
+      const d = JH.settle(k, mg), s = rec.side === "back" ? -d : d;
+      const c = rec.side === "pass" ? "muted" : s > 1e-9 ? "win" : s < -1e-9 ? "lose" : "push";
+      right = r.result.h + "-" + r.result.a + (r.ot ? '<span class="muted">' + (r.reg ? "(4Q終了時)" : "(OT)") + "</span>" : "") + '<br><span class="' + c + '">' + (rec.side === "pass" ? "出しなら" : "") + JH.settleText(s) + "</span>";
     }
-    const e = localEntry(r);
-    let loc = "";
-    if (e && e.k != null) {
-      const ls = settleLocal(r, e);
-      loc = '<br><span class="muted">本ハンデ ' + (e.side === "h" ? esc(r.home) : esc(r.away)) + "&lt;" + JH.label(e.k) + "&gt; " + (e.rec ? (SIDE_JA[e.rec.side] + (e.rec.side !== "pass" ? "★" + e.rec.stars : "")) : "") + (ls != null ? " → " + JH.settleText(ls) : "") + "</span>";
-    }
-    return '<div class="rrow"><div class="l">' + line + "<br>" + tag + loc + '</div><div class="r">' + right + "</div></div>";
+    const note = hon ? "本ハンデで判定（推定は " + esc(r.fav === "h" ? r.home : r.away) + "&lt;" + JH.label(r.k_est) + "&gt;）" : "推定ハンデで判定（本ハンデの入力なし）";
+    return '<div class="rrow"><div class="l">' + line + "<br>" + tag + '<br><span class="muted">' + note + '</span></div><div class="r">' + right + "</div></div>";
   }
 
   // ------------------------------------------------------------ 使い方
