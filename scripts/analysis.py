@@ -88,7 +88,12 @@ def parse_games(boards):
                     score = int(float(score)) if score not in (None, "") else None
                 except (TypeError, ValueError):
                     score = None
-                sides[c.get("homeAway")] = (key, score)
+                ls = [l.get("value") for l in c.get("linescores") or []]
+                try:
+                    reg = int(sum(float(v or 0) for v in ls[:4])) if len(ls) >= 4 else score
+                except (TypeError, ValueError):
+                    reg = score
+                sides[c.get("homeAway")] = (key, score, reg, len(ls))
             if "home" not in sides or "away" not in sides or not sides["home"][0] or not sides["away"][0]:
                 continue
             try:
@@ -99,7 +104,9 @@ def parse_games(boards):
             games[ev.get("id")] = {
                 "id": ev.get("id"), "when": when, "day": us_day(when), "h": sides["home"][0], "a": sides["away"][0],
                 "hs": sides["home"][1] if done else None, "as": sides["away"][1] if done else None, "final": done,
-                "ot": done and ("OT" in (st.get("shortDetail") or st.get("detail") or "")), "void": void,
+                # 判定用：延長を含めない4Q終了時点のスコア
+                "rh": sides["home"][2] if done else None, "ra": sides["away"][2] if done else None,
+                "ot": done and (sides["home"][3] > 4 or "OT" in (st.get("shortDetail") or st.get("detail") or "")), "void": void,
             }
     return sorted(games.values(), key=lambda g: g["when"])
 

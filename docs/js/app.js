@@ -63,7 +63,7 @@
   function describe(k) {
     const n = Math.floor(k / 20), r = k % 20;
     if (r < 10) {
-      if (r === 0) return n === 0 ? "勝てば全勝ち" : (n + 1) + "点差以上で全勝ち・" + n + "点差勝ちは返金";
+      if (r === 0) return n === 0 ? "勝てば全勝ち・4Q同点は返金" : (n + 1) + "点差以上で全勝ち・" + n + "点差勝ちは返金";
       return (n + 1) + "点差以上で全勝ち・" + (n === 0 ? "同点" : n + "点差勝ち") + "で" + r + "割負け";
     }
     const y = r - 10;
@@ -247,7 +247,7 @@
       let s = JH.settle(b.k, mg);
       if (b.pick === "back") s = -s;
       const pnl = s > 0 ? b.stake * s * ((b.payout || 1.9) - 1) : b.stake * s;
-      return { status: "final", s: s, pnl: Math.round(pnl), res: res, manual: !!b.manual, ot: !b.manual && r && r.ot };
+      return { status: "final", s: s, pnl: Math.round(pnl), res: res, manual: !!b.manual, ot: !b.manual && r && r.ot && r.reg };
     }
     if (r && r.status === "void") return { status: "void", s: 0, pnl: 0 };
     return { status: "pending", pnl: 0 };
@@ -341,7 +341,7 @@
   function moneyRow(b) {
     const R = b.R;
     let right = '<span class="muted">結果待ち</span>';
-    if (R.status === "final") right = R.res.h + "-" + R.res.a + (R.ot ? "(OT)" : "") + (R.manual ? "（手入力）" : "") + ' <span class="' + cls(R.pnl) + '">' + JH.settleText(R.s) + " " + sYen(R.pnl) + "</span>";
+    if (R.status === "final") right = R.res.h + "-" + R.res.a + (R.ot ? "（4Q終了時・延長は判定外）" : "") + (R.manual ? "（手入力）" : "") + ' <span class="' + cls(R.pnl) + '">' + JH.settleText(R.s) + " " + sYen(R.pnl) + "</span>";
     else if (R.status === "void") right = '<span class="push">中止/延期 返金</span>';
     return '<div class="mrow" data-id="' + esc(b.id) + '"><div class="top"><span>' + esc(b.home) + " × " + esc(b.away) + ' <span class="muted">' + esc((b.kickoff_jst || "").replace(/^\S+\s/, "")) + "</span></span><b>" + yen(b.stake) + "</b></div>" +
       "<div>" + esc(betPickText(b, b.home, b.away)) + "</div><div>" + right + "</div>" +
@@ -396,7 +396,7 @@
         const n = Math.round(+String(v).normalize("NFKC") * UNIT); if (!(n > 0)) { toast("金額が読めません"); return; }
         bt.stake = n;
       } else if (act === "m-manual") {
-        const v = prompt("最終スコア（延長込み）を「ホーム-アウェイ」で入力（例 112-105）。空欄で自動に戻す", bt.manual ? bt.manual.h + "-" + bt.manual.a : "");
+        const v = prompt("4Q終了時点のスコア（延長は含めない）を「ホーム-アウェイ」で入力（例 112-105）。空欄で自動に戻す", bt.manual ? bt.manual.h + "-" + bt.manual.a : "");
         if (v == null) return;
         const mm = v.normalize("NFKC").match(/^\s*(\d+)\s*[-ー−–:]\s*(\d+)\s*$/);
         if (v.trim() === "") bt.manual = null;
@@ -752,7 +752,7 @@
       '<div class="sum"><div class="box"><div class="t">推奨（★3以上）</div><div class="v">' + all.n + '<small>件</small></div></div>' +
       '<div class="box"><div class="t">貰い率</div><div class="v">' + (all.n ? pct(all.win / all.n) : "-") + '</div></div>' +
       '<div class="box"><div class="t">勝ち換算</div><div class="v ' + (all.sum >= 0 ? "win" : "lose") + '">' + (all.sum >= 0 ? "+" : "") + all.sum.toFixed(1) + "</div></div></div>" +
-      '<div class="desc">推定ハンデで、締切前の最後の予想（18時更新）の推奨どおりに出した場合の成績。勝ち換算は全勝ち=+1、4割勝ち=+0.4…の合計（手数料なし）。延長込みの最終スコアで判定。</div>' +
+      '<div class="desc">推定ハンデで、締切前の最後の予想（18時更新）の推奨どおりに出した場合の成績。勝ち換算は全勝ち=+1、4割勝ち=+0.4…の合計（手数料なし）。延長を含めない4Q終了時点のスコアで判定。</div>' +
       (picks.length ? '<table class="tb">' + TH + byStar + "</table>" + (bySide ? '<table class="tb">' + TH + bySide + "</table>" : "") : "") +
       (fin.length ? '<table class="tb">' + TH + aggRow("全試合 本命出し", allFav) + "</table>" : "") +
       '<div class="sec-t">本ハンデを入力した試合（この端末の記録）</div>' +
@@ -797,7 +797,7 @@
     if (r.status === "final") {
       const s = r.side === "pass" ? r.settle_dashi : r.settle;
       const c = r.side === "pass" ? "muted" : s > 1e-9 ? "win" : s < -1e-9 ? "lose" : "push";
-      right = r.result.h + "-" + r.result.a + (r.ot ? '<span class="muted">(OT)</span>' : "") + '<br><span class="' + c + '">' + (r.side === "pass" ? "出しなら" : "") + JH.settleText(s) + "</span>";
+      right = r.result.h + "-" + r.result.a + (r.ot ? '<span class="muted">' + (r.reg ? "(4Q終了時)" : "(OT)") + "</span>" : "") + '<br><span class="' + c + '">' + (r.side === "pass" ? "出しなら" : "") + JH.settleText(s) + "</span>";
     }
     const e = localEntry(r);
     let loc = "";
@@ -820,7 +820,7 @@
         "<ul><li><b>2個以上</b>：逆★3（3個以上か、逆の期待値がプラスなら★4）。振り返りでは逆22勝5敗（本ハンデでは21勝4敗）</li><li><b>1個</b>：見送り・逆寄り（逆24勝18敗、本ハンデでは16勝15敗と弱い）</li><li><b>0個</b>：見送り・出し寄り（出し21勝13敗、本ハンデでは13勝10敗と弱い）</li></ul>" +
         "<p>主力（今季平均15点以上）の欠場はタグで表示しますが、勝敗に偏りがなかった（ハンデに織り込み済み）ので判定には入れていません。どれも結果を見てから作った条件で試合数も少ないので、週ごとに検証し続けます。</p>" +
         "<h3>逆（バック）と本ハンデ</h3><p>本ハンデを入れると、そのハンデでの逆・出しの期待値（控除10%込み）を計算し直し、逆の期待値がプラスなら★4にします。本ハンデで本命と逆のチームが出しになった試合は、逆条件を使わず見送りにします。</p>" +
-      "<h3>結果の判定</h3><p>延長戦を含めた最終スコアで判定します（ESPNの公開データ）。中止・延期は返金扱い。</p>" +
+      "<h3>結果の判定</h3><p>延長は含めず、4Q終了時点のスコアで判定します（ESPNの公開データのクォーターごとの得点から計算）。4Q終了時に同点なら点差0として精算します（例：本命&lt;10.0&gt;なら出しは全負け、&lt;0&gt;なら返金）。点差の見積もりも、4Q終了時の同点（試合の5〜6%）を入れて計算しています。中止・延期は返金扱い。</p>" +
       "<h3>アプリとして使う（iPhone）</h3><p>Safariでこのページを開き、共有ボタン →「ホーム画面に追加」。以後はアイコンから全画面で開けます。収支の記録はアプリの中に保存されるので、記録は必ずアイコンから開いて行ってください。アイコンを削除すると記録も消えるので、収支タブの「ファイルに保存」でときどきバックアップを取ってください。サッカー予想ブックとは記録が別々です。</p>" +
       "<h3>収支の記録</h3><p>予想タブの各試合の「🧾 買った」から、ハンデ・出しの側・買い目（出し側/バック側）・金額を記録（金額は万円単位：1なら¥10,000、3なら¥30,000）。結果が出ると自動で精算します（勝ちは10%控除、一部勝ち・一部負け込み）。今週・前週・前々週（1週間＝日曜の夜〜翌週日曜の朝）と累計の収支・回収率、週ごとの表、日ごとの記録、累計の推移グラフを表示します。</p>" +
       "<h3>本ハンデの入れ方</h3><p>各カードの入力欄に「3半」「5」「5.3」「7半5」のように入れて「計算」。ハンデ表をまとめて貼る場合は「ハンデ表を貼り付け」へ。NBAは1日1チーム1試合なので「レイカーズ&lt;3半&gt;」のようにハンデを付けたチーム名だけでも反映できます（相手の名前はあってもなくてもOK）。</p>" +

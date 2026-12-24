@@ -43,10 +43,17 @@ def upsert(hist, matches, now):
             by_id[m["id"]] = rec
 
 
-def apply_result(rec, hs, as_, ot=False):
+def apply_result(rec, hs, as_, ot=False, final_h=None, final_a=None):
+    """hs/as_ は延長を含めない4Q終了時点のスコア（判定用）。final_* は延長込みの最終スコア（記録用）。"""
     rec["result"] = {"h": hs, "a": as_}
+    rec["reg"] = True
     if ot:
         rec["ot"] = True
+        if final_h is not None:
+            rec["final_score"] = {"h": final_h, "a": final_a}
+    else:
+        rec.pop("ot", None)
+        rec.pop("final_score", None)
     rec["status"] = "final"
     margin = (hs - as_) if rec["fav"] == "h" else (as_ - hs)
     rec["margin"] = margin

@@ -195,8 +195,8 @@ def settle_pending(hist, games, now):
         g = by_id.get(rec.get("espn_id")) or find_game(games, rec.get("home_key"), rec.get("away_key"), iso(rec["kickoff"]))
         if g and g.get("void"):
             rec["status"] = "void"
-        elif g and g["final"] and g["hs"] is not None:
-            hs.apply_result(rec, g["hs"], g["as"], g.get("ot"))
+        elif g and g["final"] and g["rh"] is not None:
+            hs.apply_result(rec, g["rh"], g["ra"], g.get("ot"), g["hs"], g["as"])
         else:
             left.append(rec)
     return left

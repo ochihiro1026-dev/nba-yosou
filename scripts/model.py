@@ -2,13 +2,13 @@
 
 各社の「ハンデと両側のオッズ」から、控除を除いた「ハンデを超える確率」を出し、
 点差 ~ 正規分布（平均 μ・標準偏差 σ）として μ を逆算する。
-NBA は引分けがない（延長）ので、0点差の分は延長戦の決着（1〜10点差）に振り分ける。
+判定は延長を含めない4Q終了時点の点差なので、0点差（同点）もそのまま残す（実際の同点の多さに合わせて少し厚くする）。
 """
 import math
 from statistics import NormalDist, median
 
 import jp_handicap as jh
-from config import MARGIN_SD, MARGIN_SD_SLOPE
+from config import MARGIN_SD, MARGIN_SD_SLOPE, TIE_BOOST
 
 N01 = NormalDist()
 
@@ -39,7 +39,7 @@ def consensus(books):
 
 
 def margin_dist_home(mu):
-    """ホームから見た点差（-60..+60）の確率。0点差は延長戦の決着に振り分ける。"""
+    """ホームから見た4Q終了時点の点差（-60..+60）の確率。"""
     sd = sd_for(mu)
     R = jh.MARGIN_RANGE
     cdf = lambda x: N01.cdf((x - mu) / sd)  # noqa: E731
@@ -48,22 +48,15 @@ def margin_dist_home(mu):
         lo = -math.inf if m == -R else m - 0.5
         hi = math.inf if m == R else m + 0.5
         dist[m + R] = (1.0 if hi == math.inf else cdf(hi)) - (0.0 if lo == -math.inf else cdf(lo))
-    p0 = dist[R]
-    dist[R] = 0.0
-    # 延長戦: 1〜10点差、強い方がやや勝ちやすい
-    w = [math.exp(-(k * k) / (2 * 4.0 ** 2)) for k in range(1, 11)]
-    sw = sum(w)
-    ph = 0.5 + max(-0.1, min(0.1, mu * 0.01))
-    for i, wk in enumerate(w, start=1):
-        dist[R + i] += p0 * ph * wk / sw
-        dist[R - i] += p0 * (1 - ph) * wk / sw
+    dist[R] *= TIE_BOOST  # 4Q終了時の同点
     s = sum(dist)
     return [p / s for p in dist]
 
 
 def win_prob_home(dist_home):
+    """試合に勝つ確率（表示用）。4Q同点は延長で五分とみなす。"""
     R = jh.MARGIN_RANGE
-    return sum(dist_home[R + 1:])
+    return sum(dist_home[R + 1:]) + dist_home[R] * 0.5
 
 
 def predicted_score(mu, home, away):
