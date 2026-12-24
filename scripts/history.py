@@ -62,6 +62,6 @@ def apply_result(rec, hs, as_, ot=False, final_h=None, final_a=None):
     rec["settle"] = -s if rec["side"] == "back" else s
 
 
-def pending(hist, now, hours=3.0):
+def pending(hist, now, hours=2.0):
     lim = now - timedelta(hours=hours)
     return [r for r in hist["records"] if r.get("status") == "pending" and datetime.fromisoformat(r["kickoff"]) < lim]
