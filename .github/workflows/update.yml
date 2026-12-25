@@ -27,7 +27,6 @@ jobs:
     env:
       STRICT_BUMP: ${{ vars.STRICT_BUMP }}
       PAYOUT_RATE: ${{ vars.PAYOUT_RATE }}
-      BACK_HEAVY: ${{ vars.BACK_HEAVY }}
       ODDS_REGIONS: ${{ vars.ODDS_REGIONS }}
       ODDS_MARKETS: ${{ vars.ODDS_MARKETS }}
       MARGIN_SD: ${{ vars.MARGIN_SD }}

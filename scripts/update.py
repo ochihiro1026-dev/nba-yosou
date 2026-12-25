@@ -22,7 +22,7 @@ import jp_handicap as jh  # noqa: E402
 import model as md  # noqa: E402
 import sources as src  # noqa: E402
 import teams as tm  # noqa: E402
-from config import (ARCHIVE_DAYS, BACK_HEAVY, JST, ODDS_MARKETS, ODDS_REGIONS, PAYOUT_RATE, SLATE_HOUR,  # noqa: E402
+from config import (ARCHIVE_DAYS, JST, ODDS_MARKETS, ODDS_REGIONS, PAYOUT_RATE, SLATE_HOUR,  # noqa: E402
                     STRICT_BUMP)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -146,7 +146,7 @@ def analyze(ev, ctx_data, slate):
 
 
 def evaluate(m, players):
-    """逆条件・注意タグ・★評価を付ける（オッズを取り直さずに再判定するときもこれを使う）。"""
+    """逆条件（参考表示）・注意タグ・★評価を付ける。★は本ハンデを入れたときにサイト側で付く（ここでは「本ハンデ待ち」）。"""
     home, away, fav = m["home"], m["away"], m["fav"]
     ft, dt = (home, away) if fav == "h" else (away, home)
     k_est = m["line"]["est"]
@@ -303,7 +303,7 @@ def main():
         "generated_at": now.isoformat(timespec="minutes"), "generated_jst": fmt_jst(now),
         "slate": slate.isoformat(), "slate_label": f"{md_w(slate)} 発売（{md_w(nd)} 朝の試合）",
         "window": [start.isoformat(), end.isoformat()],
-        "settings": {"strict_bump": STRICT_BUMP, "payout": PAYOUT_RATE, "back_heavy": BACK_HEAVY},
+        "settings": {"strict_bump": STRICT_BUMP, "payout": PAYOUT_RATE},
         "status": {"odds": src.status["odds"], "odds_remaining": src.status["odds_remaining"],
                    "espn": src.status["espn"], "standings": src.status.get("standings"), "injuries": src.status["injuries"],
                    "players": src.status.get("players"),
@@ -343,15 +343,11 @@ def prune_archive(now):
 def notify(webhook, payload, site_url):
     if not webhook:
         return
-    picks = [m for m in payload["matches"] if m["rating"]["side"] != "pass" and m["rating"]["stars"] >= 3]
-    lines = [f"🏀 NBA予想を更新しました（{payload['generated_jst']}）", f"{payload['slate_label']}：{len(payload['matches'])}試合"]
-    for m in picks[:8]:
+    lines = [f"🏀 NBA予想を更新しました（{payload['generated_jst']}）", f"{payload['slate_label']}：{len(payload['matches'])}試合（★は本ハンデを入れると付きます）"]
+    for m in payload["matches"][:15]:
         fav = m["home"] if m["fav"] == "h" else m["away"]
         dog = m["away"] if m["fav"] == "h" else m["home"]
-        lines.append(f"・{'★' * m['rating']['stars']} 逆 {dog['name_ja']}（{fav['name_ja']}<{m['line']['est_label']}>）"
-                     f" 逆条件{m['back_cond']['count']}個（{m['kickoff_jst']}）")
-    if not picks:
-        lines.append("逆条件2個以上の試合はありません")
+        lines.append(f"・{m['kickoff_jst']} {fav['name_ja']}<{m['line']['est_label']}> × {dog['name_ja']}")
     if site_url:
         lines.append(site_url)
     req = urllib.request.Request(webhook, data=json.dumps({"content": "\n".join(lines)}).encode("utf-8"),

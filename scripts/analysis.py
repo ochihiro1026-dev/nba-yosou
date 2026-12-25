@@ -306,31 +306,60 @@ def _sgn(x):
     return f"{x * 100:+.1f}%"
 
 
+# ★は「本ハンデと推定ハンデのズレ」で付ける（2026-12-25〜）。
+# 過去15シーズン17,540試合で、逆条件の数は勝敗に関係がなく（何個でも回収率95〜97%）、
+# 差が出たのはハンデのズレだけだった（逆は約0.8点以上重い、出しは約1点以上軽いと損益が五分を超える）。
+STAR4_EV = 0.04   # 期待値（控除10%込み）+4%以上 → ★4（ズレ1.5点前後）
+NEAR_EV = -0.02   # -2%以上 → あと少し（★2の見送り）
+CARE_GAP = 40     # ズレ2点以上 → ★3まで（推定が古い可能性）
+STALE_GAP = 60    # ズレ3点以上 → 見送り（欠場などで推定が古い可能性が高い）
+
+
+def _pts(k):
+    return f"{k / 20:.2f}".rstrip("0").rstrip(".")
+
+
 def rate(dist, k, ctx, is_actual=False, payout=1.90):
-    """逆条件の数で判定。2個以上→逆★3（3個以上か逆の期待値がプラスなら★4）、1個→逆寄りの見送り、0個→出し寄りの見送り。"""
+    """本ハンデ k での期待値（控除10%込み）がプラスの側に★3（+4%以上で★4）。推定ハンデのままなら判定しない。
+    ctx["k_est"] は k と同じ向き（出し側から見た）推定ハンデ。出し側が推定と逆ならマイナス。"""
     d = jh.metrics(dist, k, "dashi", payout)
     b = jh.metrics(dist, k, "back", payout)
-    bc = ctx.get("bc", 0)
-    reasons = []
-    if bc >= 2:
-        back_stars = 4 if (bc >= 3 or b["ev"] > 0) else 3
-        reasons.append(f"逆条件{bc}個に該当（2個以上で逆）")
-    elif bc == 1:
-        back_stars = 2
-        reasons.append("逆条件1個（単独では弱いので見送り・逆寄り）")
+    ev_text = f"期待値（控除10%込み）：逆{_sgn(b['ev'])}・出し{_sgn(d['ev'])}"
+    if not is_actual:
+        return {"side": "pass", "stars": 1, "dashi_stars": 1, "back_stars": 1, "wait": True, "lean": None,
+                "reasons": ["本ハンデを入れると、推定とのズレで判定します"], "dashi": _slim(d), "back": _slim(b)}
+    diff = k - ctx.get("k_est", k)
+    gap = abs(diff)
+
+    def stars_of(ev):
+        if ev >= 0:
+            if gap >= STALE_GAP:
+                return 2
+            return 4 if ev >= STAR4_EV and gap < CARE_GAP and not ctx.get("info_low") else 3
+        return 2 if ev >= NEAR_EV else 1
+
+    ds, bs = stars_of(d["ev"]), stars_of(b["ev"])
+    lean = "back" if b["ev"] > d["ev"] else "dashi"
+    best = bs if lean == "back" else ds
+    ja = "逆" if lean == "back" else "出し"
+    reasons = ["本ハンデは推定どおり" if gap == 0 else f"本ハンデは推定より{_pts(gap)}点{'重い' if diff > 0 else '軽い'}"]
+    if best >= 3:
+        side, stars = lean, best
+        reasons[0] += f"（{ja}が有利）"
+        if gap >= CARE_GAP:
+            reasons.append("ズレが2点以上：欠場などで推定が古くなっていないか確認（★3まで）")
+        if ctx.get("info_low"):
+            reasons.append("シーズン序盤でデータが少ないので★3まで")
     else:
-        back_stars = 1
-        reasons.append("逆条件なし（出し寄りだが決め手が弱いので見送り）")
-    dashi_stars = 2 if bc == 0 else 1
-    if ctx.get("info_low") and back_stars > 3:
-        back_stars = 3
-        reasons.append("データが少ないので確信度を下げた")
-    if back_stars >= 3:
-        side, stars = "back", back_stars
-    else:
-        side, stars = "pass", max(back_stars, dashi_stars)
-    reasons.append(f"期待値（控除10%込み）：逆{_sgn(b['ev'])}・出し{_sgn(d['ev'])}")
-    return {"side": side, "stars": stars, "dashi_stars": dashi_stars, "back_stars": back_stars,
+        side, stars = "pass", max(ds, bs)
+        if gap >= STALE_GAP:
+            reasons.append("ズレが3点以上：欠場などで推定が古い可能性が高いので見送り")
+        elif stars == 2:
+            reasons.append(f"{ja}があと少しで五分（見送り）")
+        else:
+            reasons.append("ズレが小さく、控除10%を超えないので見送り")
+    reasons.append(ev_text)
+    return {"side": side, "stars": stars, "dashi_stars": ds, "back_stars": bs, "wait": False, "lean": lean,
             "reasons": reasons, "dashi": _slim(d), "back": _slim(b)}
 
 

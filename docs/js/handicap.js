@@ -74,26 +74,50 @@
   function pts(k) { return (k / 20).toFixed(2).replace(/\.?0+$/, ""); }
   function sgn(x) { const v = x * 100; return (v >= 0 ? "+" : "") + v.toFixed(1) + "%"; }
 
-  // analysis.rate() と同じ（12/20〜 逆条件の数で判定）
+  // analysis.rate() と同じ（2026-12-25〜 本ハンデと推定ハンデのズレで判定）
+  const STAR4_EV = 0.04, NEAR_EV = -0.02, CARE_GAP = 40, STALE_GAP = 60;
   function rate(dist, k, ctx, isActual, payout) {
     const d = metrics(dist, k, "dashi", payout), b = metrics(dist, k, "back", payout);
-    const bc = ctx.bc || 0, reasons = [];
-    let backStars;
-    if (bc >= 2) { backStars = (bc >= 3 || b.ev > 0) ? 4 : 3; reasons.push("逆条件" + bc + "個に該当（2個以上で逆）"); }
-    else if (bc === 1) { backStars = 2; reasons.push("逆条件1個（単独では弱いので見送り・逆寄り）"); }
-    else { backStars = 1; reasons.push("逆条件なし（出し寄りだが決め手が弱いので見送り）"); }
-    const dashiStars = bc === 0 ? 2 : 1;
-    if (ctx.info_low && backStars > 3) { backStars = 3; reasons.push("データが少ないので確信度を下げた"); }
+    const evText = "期待値（控除10%込み）：逆" + sgn(b.ev) + "・出し" + sgn(d.ev);
+    if (!isActual) {
+      return { side: "pass", stars: 1, dashi_stars: 1, back_stars: 1, wait: true, lean: null, reasons: ["本ハンデを入れると、推定とのズレで判定します"], dashi: d, back: b };
+    }
+    const diff = k - (ctx.k_est == null ? k : ctx.k_est), gap = Math.abs(diff);
+    const starsOf = (ev) => {
+      if (ev >= 0) return gap >= STALE_GAP ? 2 : ev >= STAR4_EV && gap < CARE_GAP && !ctx.info_low ? 4 : 3;
+      return ev >= NEAR_EV ? 2 : 1;
+    };
+    const ds = starsOf(d.ev), bs = starsOf(b.ev), lean = b.ev > d.ev ? "back" : "dashi";
+    const best = lean === "back" ? bs : ds, ja = lean === "back" ? "逆" : "出し";
+    const reasons = [gap === 0 ? "本ハンデは推定どおり" : "本ハンデは推定より" + pts(gap) + "点" + (diff > 0 ? "重い" : "軽い")];
     let side, stars;
-    if (backStars >= 3) { side = "back"; stars = backStars; }
-    else { side = "pass"; stars = Math.max(backStars, dashiStars); }
-    reasons.push("期待値（控除10%込み）：逆" + sgn(b.ev) + "・出し" + sgn(d.ev));
-    return { side: side, stars: stars, dashi_stars: dashiStars, back_stars: backStars, reasons: reasons, dashi: d, back: b };
+    if (best >= 3) {
+      side = lean; stars = best; reasons[0] += "（" + ja + "が有利）";
+      if (gap >= CARE_GAP) reasons.push("ズレが2点以上：欠場などで推定が古くなっていないか確認（★3まで）");
+      if (ctx.info_low) reasons.push("シーズン序盤でデータが少ないので★3まで");
+    } else {
+      side = "pass"; stars = Math.max(ds, bs);
+      if (gap >= STALE_GAP) reasons.push("ズレが3点以上：欠場などで推定が古い可能性が高いので見送り");
+      else if (stars === 2) reasons.push(ja + "があと少しで五分（見送り）");
+      else reasons.push("ズレが小さく、控除10%を超えないので見送り");
+    }
+    reasons.push(evText);
+    return { side: side, stars: stars, dashi_stars: ds, back_stars: bs, wait: false, lean: lean, reasons: reasons, dashi: d, back: b };
+  }
+
+  // ★3になる本ハンデ。dist と kEst は推定の本命から見た向き。戻り値がマイナスなら「相手側が出しで、その分以上」
+  function targets(dist, kEst, payout) {
+    const rev = flip(dist);
+    const ev = (q, side) => (q >= 0 ? metrics(dist, q, side, payout).ev : metrics(rev, -q, side === "back" ? "dashi" : "back", payout).ev);
+    let back = null, dashi = null;
+    for (let q = kEst; q < kEst + STALE_GAP; q++) if (ev(q, "back") >= 0) { back = q; break; }
+    for (let q = kEst; q > kEst - STALE_GAP; q--) if (ev(q, "dashi") >= 0) { dashi = q; break; }
+    return { back: back, dashi: dashi };
   }
 
   function flip(dist) { return dist.slice().reverse(); }
 
-  const api = { label, parse, settle, settleText, metrics, rate, flip, pts };
+  const api = { label, parse, settle, settleText, metrics, rate, targets, flip, pts };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.JH = api;
 })(this);

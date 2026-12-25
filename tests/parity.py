@@ -7,9 +7,9 @@ random.seed(1)
 cases = []
 for m in d["matches"]:
     e = m["line"]["est"]
-    for k in sorted({e, e + 15, e + 30, e + 45, max(0, e - 20), random.randint(0, 400), 200, 199}):
+    for k in sorted({e, e + 6, e + 15, e + 17, e + 30, e + 39, e + 41, e + 59, e + 61, *(max(0, e - x) for x in (6, 17, 20, 30, 39, 41, 61)), random.randint(0, 400)}):
         for actual in (False, True):
-            ctx = dict(m["ctx"]); ctx["bc"] = random.randint(0, 4); ctx["info_low"] = random.random() < 0.2
+            ctx = dict(m["ctx"]); ctx["k_est"] = random.choice([e, e, e, -e]); ctx["info_low"] = random.random() < 0.2
             r = an.rate(m["margin"], k, ctx, actual, 1.90)
             cases.append({"dist": m["margin"], "k": k, "ctx": ctx, "actual": actual,
                           "py": {"side": r["side"], "stars": r["stars"], "ds": r["dashi_stars"], "bs": r["back_stars"], "reasons": r["reasons"],
