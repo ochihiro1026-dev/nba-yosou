@@ -5,6 +5,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pct = (x, d) => (x * 100).toFixed(d || 0) + "%";
   const sgn = (x) => (x >= 0 ? "+" : "") + (x * 100).toFixed(1) + "%";
+  const otRule = () => !!(DATA && DATA.settings.ot); // 判定に延長を含めるか（scripts/config.py の OT_INCLUDED）
   const starStr = (n) => "★".repeat(n) + "☆".repeat(5 - n);
   const SIDE_JA = { dashi: "出し", back: "バック", pass: "見送り" };
   let DATA = null, HIST = null, reviewDays = 30, reviewAll = false;
@@ -62,7 +63,7 @@
   function describe(k) {
     const n = Math.floor(k / 20), r = k % 20;
     if (r < 10) {
-      if (r === 0) return n === 0 ? "勝てば全勝ち・4Q同点は返金" : (n + 1) + "点差以上で全勝ち・" + n + "点差勝ちは返金";
+      if (r === 0) return n === 0 ? "勝てば全勝ち" + (otRule() ? "" : "・4Q同点は返金") : (n + 1) + "点差以上で全勝ち・" + n + "点差勝ちは返金";
       return (n + 1) + "点差以上で全勝ち・" + (n === 0 ? "同点" : n + "点差勝ち") + "で" + r + "割負け";
     }
     const y = r - 10;
@@ -257,7 +258,7 @@
       let s = JH.settle(b.k, mg);
       if (b.pick === "back") s = -s;
       const pnl = s > 0 ? b.stake * s * ((b.payout || 1.9) - 1) : b.stake * s;
-      return { status: "final", s: s, pnl: Math.round(pnl), res: res, manual: !!b.manual, ot: !b.manual && r && r.ot && r.reg };
+      return { status: "final", s: s, pnl: Math.round(pnl), res: res, manual: !!b.manual, ot: !b.manual && r && r.ot };
     }
     if (r && r.status === "void") return { status: "void", s: 0, pnl: 0 };
     return { status: "pending", pnl: 0 };
@@ -351,7 +352,7 @@
   function moneyRow(b) {
     const R = b.R;
     let right = '<span class="muted">結果待ち</span>';
-    if (R.status === "final") right = R.res.h + "-" + R.res.a + (R.ot ? "（4Q終了時・延長は判定外）" : "") + (R.manual ? "（手入力）" : "") + ' <span class="' + cls(R.pnl) + '">' + JH.settleText(R.s) + " " + sYen(R.pnl) + "</span>";
+    if (R.status === "final") right = R.res.h + "-" + R.res.a + (R.ot ? (otRule() ? "（延長込み）" : "（4Q終了時・延長は判定外）") : "") + (R.manual ? "（手入力）" : "") + ' <span class="' + cls(R.pnl) + '">' + JH.settleText(R.s) + " " + sYen(R.pnl) + "</span>";
     else if (R.status === "void") right = '<span class="push">中止/延期 返金</span>';
     return '<div class="mrow" data-id="' + esc(b.id) + '"><div class="top"><span>' + esc(b.home) + " × " + esc(b.away) + ' <span class="muted">' + esc((b.kickoff_jst || "").replace(/^\S+\s/, "")) + "</span></span><b>" + yen(b.stake) + "</b></div>" +
       "<div>" + esc(betPickText(b, b.home, b.away)) + "</div><div>" + right + "</div>" +
@@ -367,6 +368,13 @@
     let d;
     try { d = JSON.parse(text); } catch (e) { toast("バックアップを読めませんでした"); return; }
     if (!d || d.app !== "nba-yosou" || typeof d.bets !== "object") { toast("NBA予想ブックのバックアップではありません"); return; }
+    if (d.fix) { // 本ハンデの直し用ファイル：入っている試合だけ上書きし、del の試合は消す。購入の記録には触らない
+      const ks = Object.keys(d.hh || {}).filter((k) => k.indexOf(P + "hh:") === 0), dl = (d.del || []).filter((k) => k.indexOf(P + "hh:") === 0 && LS.get(k));
+      ks.forEach((k) => LS.set(k, d.hh[k])); dl.forEach((k) => LS.del(k));
+      toast("本ハンデを直しました（" + ks.length + "件" + (dl.length ? "・削除" + dl.length + "件" : "") + "）");
+      if (DATA) renderList();
+      return;
+    }
     const bets = loadBets(); let n = 0;
     Object.keys(d.bets).forEach((id) => { bets[id] = d.bets[id]; n++; });
     saveBets(bets);
@@ -406,7 +414,7 @@
         const n = Math.round(+String(v).normalize("NFKC") * UNIT); if (!(n > 0)) { toast("金額が読めません"); return; }
         bt.stake = n;
       } else if (act === "m-manual") {
-        const v = prompt("4Q終了時点のスコア（延長は含めない）を「ホーム-アウェイ」で入力（例 112-105）。空欄で自動に戻す", bt.manual ? bt.manual.h + "-" + bt.manual.a : "");
+        const v = prompt((otRule() ? "最終スコア（延長込み）" : "4Q終了時点のスコア（延長は含めない）") + "を「ホーム-アウェイ」で入力（例 112-105）。空欄で自動に戻す", bt.manual ? bt.manual.h + "-" + bt.manual.a : "");
         if (v == null) return;
         const mm = v.normalize("NFKC").match(/^\s*(\d+)\s*[-ー−–:]\s*(\d+)\s*$/);
         if (v.trim() === "") bt.manual = null;
@@ -672,7 +680,7 @@
     s = String(s || "").normalize("NFKC").toLowerCase();
     s = s.replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
     s = s.replace(/ヴァ/g, "バ").replace(/ヴィ/g, "ビ").replace(/ヴェ/g, "ベ").replace(/ヴォ/g, "ボ").replace(/ヴ/g, "ブ");
-    return s.replace(/[\s・･.\-‐ー_'’]/g, "");
+    return s.replace(/[\s・･.\-‐ー_'’"「」]/g, "").replace(/ズ/g, "ス");
   }
   function nameScore(input, t) {
     const x = normJa(input);
@@ -700,11 +708,20 @@
     return bestS >= 2 && !tie ? best : null;
   }
   const NAME_SPLIT = /\s*(?:×|✕|✖|ｘ|\bvs\.?\b|＠|@|\s[xX]\s|\s+|[:：、,，/／|｜()（）\[\]【】])\s*/;
+  const NBA_NAMES = ["ホークス","セルティックス","ネッツ","ホーネッツ","ブルズ","キャバリアーズ","マーベリックス","ナゲッツ","ピストンズ","ウォリアーズ","ロケッツ","ペイサーズ","クリッパーズ","レイカーズ","グリズリーズ","ヒート","バックス","ウルブズ","ティンバーウルブズ","ペリカンズ","ニックス","サンダー","マジック","シクサーズ","76ers","サンズ","ブレイザーズ","キングス","スパーズ","ラプターズ","ジャズ","ウィザーズ"];
+  const started = (m) => new Date(m.kickoff).getTime() <= Date.now();
+  // 表の中で相手として書かれているチームが、サイトの対戦相手と違えば別の日の表。相手が書かれていない・読めないときは確かめない
+  function wrongOpponent(block, hit) {
+    if ((block.match(/[<＜]/g) || []).length !== 1) return "";
+    const me = teamOf(hit.m, hit.side), opp = teamOf(hit.m, other(hit.side));
+    const names = block.replace(/[<＜][^<>＜＞]*[>＞]/g, "\n").split(/\n/).reduce((a, l) => a.concat(l.split(NAME_SPLIT)), []).filter(Boolean);
+    if (names.some((x) => nameScore(x, opp) >= 2)) return "";
+    return names.find((x) => nameScore(x, me) < 2 && NBA_NAMES.some((n) => normJa(n) === normJa(x))) || "";
+  }
   function applyPaste() {
     const text = $("#pasteText").value.normalize("NFKC");
-    const lines = text.split(/\n+/);
-    let ok = 0; const ng = [], done = [], seen = new Set();
-    lines.forEach((line) => {
+    const ng = [], wrong = []; let hits = [];
+    text.split(/\n[ \t"]*\n/).forEach((block) => block.split(/\n+/).forEach((line) => {
       const re = /[<＜]\s*([^<>＜＞]+?)\s*[>＞]/g;
       let mm, last = 0, any = false;
       while ((mm = re.exec(line))) {
@@ -712,18 +729,31 @@
         const before = line.slice(last, mm.index).replace(/\d{1,2}[:：]\d{2}/g, " ");
         const after = line.slice(re.lastIndex);
         last = re.lastIndex;
-        const k = JH.parse(mm[1]);
+        const k = JH.parse(mm[1].replace(/\.{2,}/g, "."));
         let name = before.split(NAME_SPLIT).filter((x) => x && !/^\d+$/.test(x)).pop() || "";
         if (!name) name = (after.split(NAME_SPLIT).filter(Boolean)[0]) || "";
         const hit = name ? findTeam(name) : null;
         if (k == null || !hit) { ng.push(line.trim()); continue; }
-        saveHH(hit.m, k, hit.side);
-        if (!seen.has(hit.m.id)) { ok++; seen.add(hit.m.id); }
-        done.push(teamOf(hit.m, hit.side).name_ja + "<" + JH.label(k) + ">");
+        const w = wrongOpponent(block, hit);
+        if (w) { wrong.push(teamOf(hit.m, hit.side).name_ja + "×" + w + "（サイトの相手は" + teamOf(hit.m, other(hit.side)).name_ja + "）"); continue; }
+        hits.push({ m: hit.m, side: hit.side, k: k });
       }
       if (!any && line.trim() && /[<＜]/.test(line)) ng.push(line.trim());
-    });
-    $("#pasteRes").textContent = ok + "試合に反映しました" + (done.length ? "：" + done.join("、") : "") + (ng.length ? "\n読めなかった行：\n" + ng.join("\n") : "");
+    }));
+    const old = hits.filter((h) => started(h.m));
+    let skipped = 0;
+    if (old.length && !confirm("この表のうち" + old.length + "試合はもう始まっています。\nサイトは「" + DATA.slate_label + "」のままなので、別の日のハンデ表かもしれません。\n\nそれでも入れますか？")) {
+      skipped = old.length; hits = hits.filter((h) => !started(h.m));
+    }
+    const done = {}, far = [];
+    hits.forEach((h) => { saveHH(h.m, h.k, h.side); done[h.m.id] = h; });
+    const label = (h) => teamOf(h.m, h.side).name_ja + "<" + JH.label(h.k) + ">", list = Object.keys(done).map((id) => done[id]);
+    list.forEach((h) => { if (Math.abs(h.k - (h.side === h.m.fav ? 1 : -1) * h.m.line.est) >= 60) far.push(label(h) + "（推定 " + teamOf(h.m, h.m.fav).name_ja + "<" + h.m.line.est_label + ">）"); });
+    $("#pasteRes").textContent = list.length + "試合に反映しました" + (list.length ? "：" + list.map(label).join("、") : "") +
+      (skipped ? "\n⚠️ もう始まっている" + skipped + "試合には入れていません。サイトが今日の分に更新されてから貼ってください" : "") +
+      (wrong.length ? "\n⚠️ 相手が違うので入れていません（別の日の表かもしれません）：\n" + wrong.join("\n") : "") +
+      (far.length ? "\n⚠️ 推定と3点以上違います。確認してください：\n" + far.join("\n") : "") +
+      (ng.length ? "\n読めなかった行：\n" + ng.join("\n") : "");
     renderList();
   }
 
@@ -776,7 +806,7 @@
       '<div class="sum"><div class="box"><div class="t">推奨（★3以上）</div><div class="v">' + na.n + '<small>件</small></div></div>' +
       '<div class="box"><div class="t">貰い率</div><div class="v">' + (na.n ? pct(na.win / na.n) : "-") + '</div></div>' +
       '<div class="box"><div class="t">回収率</div><div class="v ' + (roi2 == null ? "" : roi2 >= 1 ? "win" : "lose") + '">' + (roi2 == null ? "-" : pct(roi2)) + "</div></div></div>" +
-      '<div class="desc">12/25発売分からの★（本ハンデと推定のズレで判定）どおりに、本ハンデで買った場合の成績。回収率は勝ち10%控除で計算。延長を含めない4Q終了時点のスコアで判定。本ハンデを入れた試合だけが対象です。下の試合一覧は、本ハンデを入れた試合は本ハンデで判定した結果を出します。</div>' +
+      '<div class="desc">12/25発売分からの★（本ハンデと推定のズレで判定）どおりに、本ハンデで買った場合の成績。回収率は勝ち10%控除で計算。' + (otRule() ? "延長込みの最終スコアで判定。" : "延長を含めない4Q終了時点のスコアで判定。") + '本ハンデを入れた試合だけが対象です。下の試合一覧は、本ハンデを入れた試合は本ハンデで判定した結果を出します。</div>' +
       (na.n ? '<table class="tb">' + TH + nStar + "</table>" : "") + honWeekly() +
       '<div class="sec-t">参考：12/24発売分までの★（前の決まり）</div><div class="desc">逆条件の数などで付けていた★の、推定ハンデでの成績。過去15シーズンで確かめたところ条件に効果がなかったので、今は使っていません。勝ち換算は全勝ち=+1、4割勝ち=+0.4…の合計（手数料なし）。</div>' +
       (picks.length ? '<table class="tb">' + TH + byStar + "</table>" + (bySide ? '<table class="tb">' + TH + bySide + "</table>" : "") : "") +
@@ -826,7 +856,7 @@
       const mg = side === "h" ? r.result.h - r.result.a : r.result.a - r.result.h;
       const d = JH.settle(k, mg), s = rec.side === "back" ? -d : d;
       const c = rec.side === "pass" ? "muted" : s > 1e-9 ? "win" : s < -1e-9 ? "lose" : "push";
-      right = r.result.h + "-" + r.result.a + (r.ot ? '<span class="muted">' + (r.reg ? "(4Q終了時)" : "(OT)") + "</span>" : "") + '<br><span class="' + c + '">' + (rec.side === "pass" ? "出しなら" : "") + JH.settleText(s) + "</span>";
+      right = r.result.h + "-" + r.result.a + (r.ot ? '<span class="muted">' + (r.reg ? "(4Q終了時)" : "(延長込み)") + "</span>" : "") + '<br><span class="' + c + '">' + (rec.side === "pass" ? "出しなら" : "") + JH.settleText(s) + "</span>";
     }
     const note = hon ? "本ハンデで判定（推定は " + esc(r.fav === "h" ? r.home : r.away) + "&lt;" + JH.label(r.k_est) + "&gt;）" : "推定ハンデで判定（本ハンデの入力なし）";
     return '<div class="rrow"><div class="l">' + line + "<br>" + tag + '<br><span class="muted">' + note + '</span></div><div class="r">' + right + "</div></div>";
@@ -841,13 +871,14 @@
       "<h3>推定ハンデ</h3><p>ブックメーカーのハンデ（スプレッド）と両側のオッズ（Pinnacle優先）から点差の確率を出し、出しとバックがちょうど五分になる日本式のラインを推定ハンデとしています" + (st.strict_bump ? "（そこに <b>" + st.strict_bump + "分</b> 上乗せ）" : "（上乗せなし）") + "。表記はサッカーと同じで、3半＝4点差以上で勝ち、5.3＝5点差勝ちで3割負け、5半5＝6点差勝ちで5割勝ちです。</p>" +
       "<h3>★評価（12/25〜 本ハンデと推定のズレで判定）</h3><p>本ハンデを入れると、推定ハンデとのズレから出し・逆の期待値（勝ちは10%控除）を計算し、プラスになった側に★を付けます。本ハンデを入れるまでは「本ハンデ待ち」です。各カードの「★3になる本ハンデ」が、★が付きはじめるラインです。</p><ul>" +
         "<li><b>★3</b>：期待値がプラス（逆はだいたい0.8点以上重い、出しは1点以上軽い）</li><li><b>★4</b>：期待値+4%以上（ズレ1.5点前後から）</li><li><b>★2</b>：あと少しで五分（見送り）</li><li><b>★1</b>：ズレが小さい（見送り）</li>" +
-        "<li>ズレが2点以上は★3まで、<b>3点以上は見送り</b>。18時のあとに欠場が決まるなど、推定のほうが古い可能性が高いためです。推定より大きくズレたときは、必ず欠場情報を確かめてください</li></ul>" +
-        "<p>★の付く試合は多くありません（12月の本ハンデ123試合のうち、期待値がプラスになったのは8試合）。付かない日は見送りが基本です。</p>" +
+        "<li>ズレが2点以上は★3まで、<b>3点以上は見送り</b>。別の日のハンデを入れてしまったか、18時のあとに欠場が決まった可能性が高いためです。大きくズレたときは、日付と欠場情報を確かめてください</li></ul>" +
+        "<p>★の付く試合は多くありません（12/2〜12/23の本ハンデ135試合のうち、★3以上は10試合で5勝5敗）。付かない日は見送りが基本です。</p>" +
       "<h3>逆条件をやめた理由</h3><p>12/20〜12/24は、本命側の4つの条件（10点以上・本命が好調・格下が不調・本命の連戦）の数で★を付けていました。2011〜26年の15シーズン17,540試合に当てはめると、2個以上でも逆は3065勝2944敗（回収率97%）、0個でも96%と差がなく、12月の好成績は偶然の偏りと考えられます。同じ試合でハンデだけをずらすと、逆は0.8点重いと回収率100%、1点重いと102%、出しは1点軽いと101%になりました。4つの条件はカードの「データ・参考条件」に参考として残しています。</p>" +
-      "<h3>結果の判定</h3><p>延長は含めず、4Q終了時点のスコアで判定します（ESPNの公開データのクォーターごとの得点から計算）。4Q終了時に同点なら点差0として精算します（例：本命&lt;10.0&gt;なら出しは全負け、&lt;0&gt;なら返金）。点差の見積もりも、4Q終了時の同点（試合の5〜6%）を入れて計算しています。中止・延期は返金扱い。</p>" +
+      "<h3>結果の判定</h3><p>" + (otRule() ? "延長を含めた最終スコアで判定します（ESPNの公開データ）。点差の見積もりも延長込みで計算しています。" :
+        "延長は含めず、4Q終了時点のスコアで判定します（ESPNの公開データのクォーターごとの得点から計算）。4Q終了時に同点なら点差0として精算します（例：本命&lt;10.0&gt;なら出しは全負け、&lt;0&gt;なら返金）。点差の見積もりも、4Q終了時の同点（試合の5〜6%）を入れて計算しています。") + "中止・延期は返金扱い。</p>" +
       "<h3>アプリとして使う（iPhone）</h3><p>Safariでこのページを開き、共有ボタン →「ホーム画面に追加」。以後はアイコンから全画面で開けます。収支の記録はアプリの中に保存されるので、記録は必ずアイコンから開いて行ってください。アイコンを削除すると記録も消えるので、収支タブの「ファイルに保存」でときどきバックアップを取ってください。サッカー予想ブックとは記録が別々です。</p>" +
       "<h3>収支の記録</h3><p>予想タブの各試合の「🧾 買った」から、ハンデ・出しの側・買い目（出し側/バック側）・金額を記録（金額は万円単位：1なら¥10,000、3なら¥30,000）。結果が出ると自動で精算します（勝ちは10%控除、一部勝ち・一部負け込み）。今週・前週・前々週（1週間＝日曜の夜〜翌週日曜の朝）と累計の収支・回収率、週ごとの表、日ごとの記録、累計の推移グラフを表示します。</p>" +
-      "<h3>本ハンデの入れ方</h3><p>各カードの入力欄に「3半」「5」「5.3」「7半5」のように入れて「計算」。ハンデ表をまとめて貼る場合は「ハンデ表を貼り付け」へ。NBAは1日1チーム1試合なので「レイカーズ&lt;3半&gt;」のようにハンデを付けたチーム名だけでも反映できます（相手の名前はあってもなくてもOK）。</p>" +
+      "<h3>本ハンデの入れ方</h3><p>各カードの入力欄に「3半」「5」「5.3」「7半5」のように入れて「計算」。ハンデ表をまとめて貼る場合は「ハンデ表を貼り付け」へ。もう始まっている試合や、相手が違う試合（別の日の表）は警告が出ます。NBAは1日1チーム1試合なので「レイカーズ&lt;3半&gt;」のようにハンデを付けたチーム名だけでも反映できます（相手の名前はあってもなくてもOK）。</p>" +
       "<h3>まとめ（note用）</h3><p>まとめタブで、載せたい試合に「出し・バック・見送り」をタップ。チェックした試合だけが試合開始順の文章になります。「まとめてコピー」でnoteに貼り付け、「▼▼▼ ここから有料 ▼▼▼」の位置に有料ラインを引いてください。</p>" +
       "<h3>お気に入り</h3><p>各試合の右上の「♡」で、お気に入りタブにその試合だけが集まります。</p>" +
       "<h3>期待値について</h3><p>カード内の「期待値」は、勝ち分から10%控除（払戻 <b>" + st.payout + "倍</b>）として計算しています（★はこの期待値で付けています）。</p>" +
@@ -893,6 +924,7 @@
       const inp = card.querySelector('[data-act="hh"]'), sel = card.querySelector('[data-act="side"]');
       const k = JH.parse(inp.value);
       if (k == null) { if (inp.value.trim()) toast("ハンデが読めません（" + HC_EX + "）"); return; }
+      if (started(m) && !confirm("この試合はもう始まっています（" + m.kickoff_jst + "）。別の日のハンデではありませんか？\n\nそれでも入れますか？")) { rerenderCard(m.id); return; }
       saveHH(m, k, sel.value); rerenderCard(m.id);
     };
     const onClick = (e) => {

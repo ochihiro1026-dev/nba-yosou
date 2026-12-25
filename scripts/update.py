@@ -22,7 +22,7 @@ import jp_handicap as jh  # noqa: E402
 import model as md  # noqa: E402
 import sources as src  # noqa: E402
 import teams as tm  # noqa: E402
-from config import (ARCHIVE_DAYS, JST, ODDS_MARKETS, ODDS_REGIONS, PAYOUT_RATE, SLATE_HOUR,  # noqa: E402
+from config import (ARCHIVE_DAYS, JST, ODDS_MARKETS, ODDS_REGIONS, OT_INCLUDED, PAYOUT_RATE, SLATE_HOUR,  # noqa: E402
                     STRICT_BUMP)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -104,6 +104,18 @@ def team_block(key, name_en, stand, cal, tip, inj, venue):
     return b
 
 
+def lines_of(mu):
+    """平均点差 → 本命・勝率・点差の分布・推定ハンデ（延長を含めるかは config の OT_INCLUDED）。"""
+    dist_h = md.margin_dist_home(mu)
+    ph = md.win_prob_home(dist_h)
+    fav = "h" if mu >= 0 else "a"
+    dist = dist_h if fav == "h" else list(reversed(dist_h))
+    k_fair = jh.fair_line(dist)
+    k_est = min(jh.MAX_K, k_fair + STRICT_BUMP)
+    return {"fav": fav, "prob": {"h": round(ph, 4), "a": round(1 - ph, 4)}, "margin": [round(p, 6) for p in dist],
+            "line": {"fair": k_fair, "fair_label": jh.label(k_fair), "est": k_est, "est_label": jh.label(k_est)}}
+
+
 def analyze(ev, ctx_data, slate):
     stand, cal, inj, games = ctx_data
     hk, ak = tm.key_of(ev["home_team"]), tm.key_of(ev["away_team"])
@@ -114,12 +126,7 @@ def analyze(ev, ctx_data, slate):
     if not books:
         return None
     mu, basis = md.consensus(books)
-    dist_h = md.margin_dist_home(mu)
-    ph = md.win_prob_home(dist_h)
-    fav = "h" if mu >= 0 else "a"
-    dist = dist_h if fav == "h" else list(reversed(dist_h))
-    k_fair = jh.fair_line(dist)
-    k_est = min(jh.MAX_K, k_fair + STRICT_BUMP)
+    base = lines_of(mu)
 
     tip = iso(ev["commence_time"])
     home = team_block(hk, ev["home_team"], stand, cal, tip, inj, "home")
@@ -133,15 +140,12 @@ def analyze(ev, ctx_data, slate):
     return {
         "id": ev["id"], "espn_id": g["id"] if g else None, "slate": slate,
         "kickoff": tip.astimezone(JST).isoformat(), "kickoff_jst": fmt_jst(tip),
-        "home": home, "away": away, "fav": fav,
+        "home": home, "away": away, "fav": base["fav"],
         "odds": {"pinnacle": {"line": pin["line"], "ph": pin["ph"], "pa": pin["pa"]} if pin else None,
                  "avg_line": round(sum(lines) / len(lines), 2), "min_line": min(lines), "max_line": max(lines),
                  "books": len(books), "book_names": [b["title"] for b in books][:30], "basis": basis,
                  "updated": iso(updated).astimezone(JST).strftime("%m/%d %H:%M") if updated else None},
-        "mu": round(mu, 2), "prob": {"h": round(ph, 4), "a": round(1 - ph, 4)},
-        "margin": [round(p, 6) for p in dist],
-        "score": score,
-        "line": {"fair": k_fair, "fair_label": jh.label(k_fair), "est": k_est, "est_label": jh.label(k_est)},
+        "mu": round(mu, 2), "prob": base["prob"], "margin": base["margin"], "score": score, "line": base["line"],
     }
 
 
@@ -226,6 +230,7 @@ def main():
     os.makedirs(os.path.join(DATA, "archive"), exist_ok=True)
     hist_path = os.path.join(DATA, "history.json")
     hist = hs.load(hist_path)
+    hs.apply_rule(hist)
     left = settle_pending(hist, games, now)
     old_days = sorted({an.us_day(iso(r["kickoff"])) for r in left} - set(days))
     if old_days:
@@ -244,6 +249,10 @@ def main():
         with open(os.path.join(DATA, "latest.json"), encoding="utf-8") as f:
             payload = json.load(f)
         players = an.build_players(src.players())
+        if bool(payload["settings"].get("ot")) != OT_INCLUDED:  # 延長の決まりが変わったときは推定ハンデも出し直す
+            for m in payload["matches"]:
+                m.update(lines_of(m["mu"]))
+        payload["settings"]["ot"] = OT_INCLUDED
         payload["matches"] = [evaluate(m, players) for m in payload["matches"]]
         payload["status"]["players"] = f"OK（{len(players)}人）" if players else "取得できず"
         payload["rerated_jst"] = fmt_jst(now)
@@ -303,7 +312,7 @@ def main():
         "generated_at": now.isoformat(timespec="minutes"), "generated_jst": fmt_jst(now),
         "slate": slate.isoformat(), "slate_label": f"{md_w(slate)} 発売（{md_w(nd)} 朝の試合）",
         "window": [start.isoformat(), end.isoformat()],
-        "settings": {"strict_bump": STRICT_BUMP, "payout": PAYOUT_RATE},
+        "settings": {"strict_bump": STRICT_BUMP, "payout": PAYOUT_RATE, "ot": OT_INCLUDED},
         "status": {"odds": src.status["odds"], "odds_remaining": src.status["odds_remaining"],
                    "espn": src.status["espn"], "standings": src.status.get("standings"), "injuries": src.status["injuries"],
                    "players": src.status.get("players"),

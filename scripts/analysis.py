@@ -347,13 +347,13 @@ def rate(dist, k, ctx, is_actual=False, payout=1.90):
         side, stars = lean, best
         reasons[0] += f"（{ja}が有利）"
         if gap >= CARE_GAP:
-            reasons.append("ズレが2点以上：欠場などで推定が古くなっていないか確認（★3まで）")
+            reasons.append("ズレが2点以上：別の日のハンデや、推定のあとの欠場でないか確認（★3まで）")
         if ctx.get("info_low"):
             reasons.append("シーズン序盤でデータが少ないので★3まで")
     else:
         side, stars = "pass", max(ds, bs)
         if gap >= STALE_GAP:
-            reasons.append("ズレが3点以上：欠場などで推定が古い可能性が高いので見送り")
+            reasons.append("ズレが3点以上：別の日のハンデか、推定のあとに欠場が出た可能性が高いので見送り")
         elif stars == 2:
             reasons.append(f"{ja}があと少しで五分（見送り）")
         else:

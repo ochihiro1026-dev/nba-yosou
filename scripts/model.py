@@ -2,13 +2,14 @@
 
 各社の「ハンデと両側のオッズ」から、控除を除いた「ハンデを超える確率」を出し、
 点差 ~ 正規分布（平均 μ・標準偏差 σ）として μ を逆算する。
-判定は延長を含めない4Q終了時点の点差なので、0点差（同点）もそのまま残す（実際の同点の多さに合わせて少し厚くする）。
+4Q終了時の同点（0点差）は、実際の多さに合わせて少し厚くする。判定に延長を含めない決まりならそのまま残し、
+延長を含める決まり（OT_INCLUDED）なら延長戦の決着（1〜15点差）に振り分ける。
 """
 import math
 from statistics import NormalDist, median
 
 import jp_handicap as jh
-from config import MARGIN_SD, MARGIN_SD_SLOPE, TIE_BOOST
+from config import MARGIN_SD, MARGIN_SD_SLOPE, OT_INCLUDED, TIE_BOOST
 
 N01 = NormalDist()
 
@@ -38,8 +39,8 @@ def consensus(books):
     return median(m for _, m in mus), f"{len(mus)}社の中央値"
 
 
-def margin_dist_home(mu):
-    """ホームから見た4Q終了時点の点差（-60..+60）の確率。"""
+def margin_dist_home(mu, ot=OT_INCLUDED):
+    """ホームから見た判定用の点差（-60..+60）の確率。ot=False は4Q終了時点、True は延長込み。"""
     sd = sd_for(mu)
     R = jh.MARGIN_RANGE
     cdf = lambda x: N01.cdf((x - mu) / sd)  # noqa: E731
@@ -49,6 +50,13 @@ def margin_dist_home(mu):
         hi = math.inf if m == R else m + 0.5
         dist[m + R] = (1.0 if hi == math.inf else cdf(hi)) - (0.0 if lo == -math.inf else cdf(lo))
     dist[R] *= TIE_BOOST  # 4Q終了時の同点
+    if ot:
+        p0, dist[R] = dist[R], 0.0
+        w = [math.exp(-(k * k) / (2 * 6.0 ** 2)) for k in range(1, 16)]  # 延長の決着の点差（過去4季の平均は約5点）
+        sw, ph = sum(w), 0.5 + max(-0.1, min(0.1, mu * 0.01))  # 強い方がやや勝ちやすい
+        for i, wk in enumerate(w, start=1):
+            dist[R + i] += p0 * ph * wk / sw
+            dist[R - i] += p0 * (1 - ph) * wk / sw
     s = sum(dist)
     return [p / s for p in dist]
 

@@ -53,6 +53,7 @@ The Odds API は1回の取得で「市場数×地域数」クレジットを使�
 |---|---|---|
 | `STRICT_BUMP` | 0 | 推定ハンデへの上乗せ（分。20分 = 1点） |
 | `PAYOUT_RATE` | 1.90 | 期待値に使う勝ち時の払戻倍率。勝ち分から10%控除（★はこの期待値で付ける） |
+| `OT_INCLUDED` | 0 | 結果の判定に延長を含めるか（0 = 4Q終了時点、1 = 延長込み） |
 | `MARGIN_SD` | 12.0 | 点差のばらつき（標準偏差の基本値） |
 | `ODDS_REGIONS` | eu | オッズの地域（増やすとクレジットも増える） |
 | `ODDS_MARKETS` | spreads | 取得する市場（増やすとクレジットも増える） |
@@ -66,7 +67,7 @@ GitHub Actions
       scripts/update.py
       ├ The Odds API … 試合一覧（無料）→ 試合がある日だけハンデ（スプレッド）
       ├ ESPN … 前後2週間の日程・結果、順位表、欠場者（キー不要）
-      ├ model.py … ハンデとオッズ → 点差の分布（正規分布。0点差は延長戦に振り分け）
+      ├ model.py … ハンデとオッズ → 点差の分布（正規分布。延長を含めるかは config.py の OT_INCLUDED）
       ├ jp_handicap.py … 日本式ハンデ（1分刻み）の精算・五分になるライン
       ├ analysis.py … 参考条件・注意タグ・★評価
       └ docs/data/latest.json, history.json, archive/*.json を書き出してコミット

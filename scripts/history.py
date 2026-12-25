@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timedelta
 
 import jp_handicap as jh
-from config import HISTORY_DAYS
+from config import HISTORY_DAYS, OT_INCLUDED
 
 
 def load(path):
@@ -44,16 +44,18 @@ def upsert(hist, matches, now):
 
 
 def apply_result(rec, hs, as_, ot=False, final_h=None, final_a=None):
-    """hs/as_ は延長を含めない4Q終了時点のスコア（判定用）。final_* は延長込みの最終スコア（記録用）。"""
-    rec["result"] = {"h": hs, "a": as_}
-    rec["reg"] = True
+    """hs/as_ は4Q終了時点、final_* は延長込みの最終スコア。どちらで判定するかは config の OT_INCLUDED。両方とも残す。"""
+    both = bool(ot) and final_h is not None
+    use_final = both and OT_INCLUDED
+    rec["result"] = {"h": final_h, "a": final_a} if use_final else {"h": hs, "a": as_}
+    rec["reg"] = not use_final
+    for k in ("ot", "final_score", "reg_score"):
+        rec.pop(k, None)
     if ot:
         rec["ot"] = True
-        if final_h is not None:
-            rec["final_score"] = {"h": final_h, "a": final_a}
-    else:
-        rec.pop("ot", None)
-        rec.pop("final_score", None)
+    if both:
+        rec["final_score"] = {"h": final_h, "a": final_a}
+        rec["reg_score"] = {"h": hs, "a": as_}
     rec["status"] = "final"
     margin = (hs - as_) if rec["fav"] == "h" else (as_ - hs)
     rec["margin"] = margin
@@ -65,3 +67,14 @@ def apply_result(rec, hs, as_, ot=False, final_h=None, final_a=None):
 def pending(hist, now, hours=2.0):
     lim = now - timedelta(hours=hours)
     return [r for r in hist["records"] if r.get("status") == "pending" and datetime.fromisoformat(r["kickoff"]) < lim]
+
+
+def apply_rule(hist):
+    """延長を含める・含めないの決まりを変えたときに、過去の延長戦を今の決まりで精算し直す（変わっていなければ何も起きない）。"""
+    for r in hist["records"]:
+        f = r.get("final_score")
+        if r.get("status") != "final" or not r.get("ot") or not f:
+            continue
+        reg = r.get("reg_score") or (r["result"] if r.get("reg") else None)
+        if reg:
+            apply_result(r, reg["h"], reg["a"], True, f["h"], f["a"])
